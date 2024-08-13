@@ -1,0 +1,3128 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>database: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">github.com/unkmonster/tmd2/database/crud.go (0.0%)</option>
+				
+				<option value="file1">github.com/unkmonster/tmd2/database/model.go (0.0%)</option>
+				
+				<option value="file2">github.com/unkmonster/tmd2/downloading/dumper.go (0.0%)</option>
+				
+				<option value="file3">github.com/unkmonster/tmd2/downloading/entity.go (0.0%)</option>
+				
+				<option value="file4">github.com/unkmonster/tmd2/downloading/features.go (0.0%)</option>
+				
+				<option value="file5">github.com/unkmonster/tmd2/downloading/list.go (0.0%)</option>
+				
+				<option value="file6">github.com/unkmonster/tmd2/downloading/user.go (0.0%)</option>
+				
+				<option value="file7">github.com/unkmonster/tmd2/internal/utils/algo.go (0.0%)</option>
+				
+				<option value="file8">github.com/unkmonster/tmd2/internal/utils/fs.go (89.7%)</option>
+				
+				<option value="file9">github.com/unkmonster/tmd2/internal/utils/http.go (9.5%)</option>
+				
+				<option value="file10">github.com/unkmonster/tmd2/main.go (0.0%)</option>
+				
+				<option value="file11">github.com/unkmonster/tmd2/twitter/api.go (84.1%)</option>
+				
+				<option value="file12">github.com/unkmonster/tmd2/twitter/client.go (60.3%)</option>
+				
+				<option value="file13">github.com/unkmonster/tmd2/twitter/list.go (79.2%)</option>
+				
+				<option value="file14">github.com/unkmonster/tmd2/twitter/timeline.go (86.4%)</option>
+				
+				<option value="file15">github.com/unkmonster/tmd2/twitter/tweet.go (89.7%)</option>
+				
+				<option value="file16">github.com/unkmonster/tmd2/twitter/user.go (87.7%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package database
+
+// TODO test
+import (
+        "fmt"
+        "path/filepath"
+        "time"
+
+        "github.com/jmoiron/sqlx"
+        _ "github.com/mattn/go-sqlite3"
+)
+
+const schema = `
+CREATE TABLE IF NOT EXISTS users (
+        id INTEGER NOT NULL, 
+        screen_name VARCHAR NOT NULL, 
+        name VARCHAR NOT NULL, 
+        protected BOOLEAN NOT NULL, 
+        friends_count INTEGER NOT NULL, 
+        PRIMARY KEY (id), 
+        UNIQUE (screen_name)
+);
+
+CREATE TABLE IF NOT EXISTS user_previous_names (
+        id INTEGER NOT NULL, 
+        uid INTEGER NOT NULL, 
+        screen_name VARCHAR NOT NULL, 
+        name VARCHAR NOT NULL, 
+        record_date DATE NOT NULL, 
+        PRIMARY KEY (id), 
+        FOREIGN KEY(uid) REFERENCES users (id)
+);
+
+CREATE TABLE IF NOT EXISTS lsts (
+        id INTEGER NOT NULL, 
+        name VARCHAR NOT NULL, 
+        owner_uid INTEGER NOT NULL, 
+        PRIMARY KEY (id)
+);
+
+CREATE TABLE IF NOT EXISTS lst_entities (
+        id INTEGER NOT NULL, 
+        lst_id INTEGER NOT NULL, 
+        name VARCHAR NOT NULL, 
+        parent_dir VARCHAR NOT NULL COLLATE NOCASE, 
+        PRIMARY KEY (id), 
+        UNIQUE (lst_id, parent_dir)
+);
+
+CREATE TABLE IF NOT EXISTS user_entities (
+        id INTEGER NOT NULL, 
+        user_id INTEGER NOT NULL, 
+        name VARCHAR NOT NULL, 
+        latest_release_time DATETIME, 
+        parent_dir VARCHAR COLLATE NOCASE NOT NULL, 
+        PRIMARY KEY (id), 
+        UNIQUE (user_id, parent_dir), 
+        FOREIGN KEY(user_id) REFERENCES users (id)
+);
+
+CREATE TABLE IF NOT EXISTS user_links (
+        id INTEGER NOT NULL,
+        user_id INTEGER NOT NULL, 
+        name VARCHAR NOT NULL, 
+        parent_lst_entity_id INTEGER NOT NULL,
+        PRIMARY KEY (id),
+        UNIQUE (user_id, parent_lst_entity_id),
+        FOREIGN KEY(user_id) REFERENCES users (id), 
+        FOREIGN KEY(parent_lst_entity_id) REFERENCES lst_entities (id)
+);
+`
+
+func CreateTables(db *sqlx.DB) <span class="cov0" title="0">{
+        db.MustExec(schema)
+}</span>
+
+func CreateUser(db *sqlx.DB, usr *User) error <span class="cov0" title="0">{
+        stmt := `INSERT INTO Users(id, screen_name, name, protected, friends_count) VALUES(:id, :screen_name, :name, :protected, :friends_count)`
+        _, err := db.NamedExec(stmt, usr)
+        return err
+}</span>
+
+func DelUser(db *sqlx.DB, uid uint64) error <span class="cov0" title="0">{
+        stmt := `DELETE FROM users WHERE id=?`
+        _, err := db.Exec(stmt, uid)
+        return err
+}</span>
+
+func GetUserById(db *sqlx.DB, uid uint64) (*User, error) <span class="cov0" title="0">{
+        stmt := `SELECT * FROM users WHERE id=?`
+        result := []User{}
+        if err := db.Select(&amp;result, stmt, uid); err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">if len(result) != 0 </span><span class="cov0" title="0">{
+                return &amp;result[0], nil
+        }</span>
+        <span class="cov0" title="0">return nil, nil</span>
+}
+
+func UpdateUser(db *sqlx.DB, usr *User) error <span class="cov0" title="0">{
+        stmt := fmt.Sprintf(`UPDATE users SET screen_name=:screen_name, name=:name, protected=:protected, friends_count=:friends_count WHERE id=%d`, usr.Id)
+        _, err := db.NamedExec(stmt, usr)
+        return err
+}</span>
+
+func CreateUserEntity(db *sqlx.DB, entity *UserEntity) error <span class="cov0" title="0">{
+        abs, err := filepath.Abs(entity.ParentDir)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">entity.ParentDir = abs
+
+        stmt := `INSERT INTO user_entities(user_id, name, parent_dir) VALUES(:user_id, :name, :parent_dir)`
+        de, err := db.NamedExec(stmt, entity)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">lastId, err := de.LastInsertId()
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">entity.Id.Scan(lastId)
+        return nil</span>
+}
+
+func DelUserEntity(db *sqlx.DB, id uint32) error <span class="cov0" title="0">{
+        stmt := `DELETE FROM user_entities WHERE id=?`
+        _, err := db.Exec(stmt, id)
+        return err
+}</span>
+
+func LocateUserEntity(db *sqlx.DB, uid uint64, parentDIr string) (*UserEntity, error) <span class="cov0" title="0">{
+        parentDIr, err := filepath.Abs(parentDIr)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">stmt := `SELECT * FROM user_entities WHERE user_id=? AND parent_dir=?`
+        result := []UserEntity{}
+        if err := db.Select(&amp;result, stmt, uid, parentDIr); err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">if len(result) != 0 </span><span class="cov0" title="0">{
+                return &amp;result[0], nil
+        }</span>
+        <span class="cov0" title="0">return nil, nil</span>
+}
+
+func GetUserEntity(db *sqlx.DB, id int) (*UserEntity, error) <span class="cov0" title="0">{
+        result := UserEntity{}
+        stmt := `SELECT * FROM user_entities WHERE id=?`
+        if err := db.Get(&amp;result, stmt, id); err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">return &amp;result, nil</span>
+}
+
+func UpdateUserEntity(db *sqlx.DB, entity *UserEntity) error <span class="cov0" title="0">{
+        stmt := `UPDATE user_entities SET name=?, latest_release_time=? WHERE id=?`
+        _, err := db.Exec(stmt, entity.Name, entity.LatestReleaseTime, entity.Id)
+        return err
+}</span>
+
+func CreateLst(db *sqlx.DB, lst *Lst) error <span class="cov0" title="0">{
+        stmt := `INSERT INTO lsts(id, name, owner_uid) VALUES(:id, :name, :owner_uid)`
+        _, err := db.NamedExec(stmt, &amp;lst)
+        return err
+}</span>
+
+func DelLst(db *sqlx.DB, lid uint64) error <span class="cov0" title="0">{
+        stmt := `DELETE FROM lsts WHERE id=?`
+        _, err := db.Exec(stmt, lid)
+        return err
+}</span>
+
+func GetLst(db *sqlx.DB, lid uint64) (*Lst, error) <span class="cov0" title="0">{
+        stmt := `SELECT * FROM lsts WHERE id = ?`
+        result := []Lst{}
+        if err := db.Select(&amp;result, stmt, lid); err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">if len(result) == 0 </span><span class="cov0" title="0">{
+                return nil, nil
+        }</span>
+        <span class="cov0" title="0">return &amp;result[0], nil</span>
+}
+
+func UpdateLst(db *sqlx.DB, lst *Lst) error <span class="cov0" title="0">{
+        stmt := `UPDATE lsts SET name=? WHERE id=?`
+        _, err := db.Exec(stmt, lst.Name, lst.Id)
+        return err
+}</span>
+
+func CreateLstEntity(db *sqlx.DB, entity *LstEntity) error <span class="cov0" title="0">{
+        abs, err := filepath.Abs(entity.ParentDir)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">entity.ParentDir = abs
+
+        stmt := `INSERT INTO lst_entities(id, lst_id, name, parent_dir) VALUES(:id, :lst_id, :name, :parent_dir)`
+        r, err := db.NamedExec(stmt, &amp;entity)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">id, err := r.LastInsertId()
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">entity.Id.Scan(id)
+        return nil</span>
+}
+
+func DelLstEntity(db *sqlx.DB, id int) error <span class="cov0" title="0">{
+        stmt := `DELETE FROM lst_entities WHERE id=?`
+        _, err := db.Exec(stmt, id)
+        return err
+}</span>
+
+func GetLstEntity(db *sqlx.DB, id int) (*LstEntity, error) <span class="cov0" title="0">{
+        stmt := `SELECT * FROM lst_entities WHERE id=?`
+        result := []LstEntity{}
+        if err := db.Select(&amp;result, stmt, id); err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">if len(result) == 0 </span><span class="cov0" title="0">{
+                return nil, nil
+        }</span>
+        <span class="cov0" title="0">return &amp;result[0], nil</span>
+}
+
+func LocateLstEntity(db *sqlx.DB, lid int64, parentDir string) (*LstEntity, error) <span class="cov0" title="0">{
+        parentDir, err := filepath.Abs(parentDir)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">stmt := `SELECT * FROM lst_entities WHERE lst_id=? AND parent_dir=?`
+        result := []LstEntity{}
+        if err := db.Select(&amp;result, stmt, lid, parentDir); err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">if len(result) == 0 </span><span class="cov0" title="0">{
+                return nil, nil
+        }</span>
+        <span class="cov0" title="0">return &amp;result[0], nil</span>
+}
+func UpdateLstEntity(db *sqlx.DB, entity *LstEntity) error <span class="cov0" title="0">{
+        stmt := `UPDATE lst_entities SET name=? WHERE id=?`
+        _, err := db.Exec(stmt, entity.Name, entity.Id.Int32)
+        return err
+}</span>
+
+func SetUserEntityLatestReleaseTime(db *sqlx.DB, id int, t time.Time) error <span class="cov0" title="0">{
+        stmt := `UPDATE user_entities SET latest_release_time=? WHERE id=?`
+        _, err := db.Exec(stmt, t, id)
+        return err
+}</span>
+
+func RecordUserPreviousName(db *sqlx.DB, uid uint64, name string, screenName string) error <span class="cov0" title="0">{
+        stmt := `INSERT INTO user_previous_names(uid, screen_name, name, record_date) VALUES(?, ?, ?, ?)`
+        _, err := db.Exec(stmt, uid, screenName, name, time.Now())
+        return err
+}</span>
+
+func CreateUserLink(db *sqlx.DB, lnk *UserLink) error <span class="cov0" title="0">{
+        stmt := `INSERT INTO user_links(user_id, name, parent_lst_entity_id) VALUES(:user_id, :name, :parent_lst_entity_id)`
+        res, err := db.NamedExec(stmt, lnk)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">id, err := res.LastInsertId()
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">lnk.Id.Scan(id)
+        return nil</span>
+}
+
+func DelUserLink(db *sqlx.DB, id int32) error <span class="cov0" title="0">{
+        stmt := `DELETE FROM user_links WHERE id = ?`
+        _, err := db.Exec(stmt, id)
+        return err
+}</span>
+
+func GetUserLinks(db *sqlx.DB, uid uint64) ([]*UserLink, error) <span class="cov0" title="0">{
+        stmt := `SELECT * FROM user_links WHERE user_id = ?`
+        res := []*UserLink{}
+        err := db.Select(&amp;res, stmt, uid)
+        return res, err
+}</span>
+
+func GetUserLink(db *sqlx.DB, uid uint64, parentLstEntityId int32) (*UserLink, error) <span class="cov0" title="0">{
+        stmt := `SELECT * FROM user_links WHERE user_id = ? AND parent_lst_entity_id = ?`
+        res := []UserLink{}
+        err := db.Select(&amp;res, stmt, uid, parentLstEntityId)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">if len(res) == 0 </span><span class="cov0" title="0">{
+                return nil, nil
+        }</span>
+        <span class="cov0" title="0">return &amp;res[0], nil</span>
+}
+
+func UpdateUserLink(db *sqlx.DB, id int32, name string) error <span class="cov0" title="0">{
+        stmt := `UPDATE user_links SET name = ? WHERE id = ?`
+        _, err := db.Exec(stmt, name, id)
+        return err
+}</span>
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package database
+
+import (
+        "database/sql"
+        "path/filepath"
+
+        "github.com/jmoiron/sqlx"
+)
+
+type User struct {
+        Id           uint64 `db:"id"`
+        ScreenName   string `db:"screen_name"`
+        Name         string `db:"name"`
+        IsProtected  bool   `db:"protected"`
+        FriendsCount int    `db:"friends_count"`
+}
+
+type UserEntity struct {
+        Id                sql.NullInt32 `db:"id"`
+        Uid               uint64        `db:"user_id"`
+        Name              string        `db:"name"`
+        LatestReleaseTime sql.NullTime  `db:"latest_release_time"`
+        ParentDir         string        `db:"parent_dir"`
+}
+
+type UserLink struct {
+        Id                sql.NullInt32 `db:"id"`
+        Uid               uint64        `db:"user_id"`
+        Name              string        `db:"name"`
+        ParentLstEntityId int32         `db:"parent_lst_entity_id"`
+}
+
+type Lst struct {
+        Id      uint64 `db:"id"`
+        Name    string `db:"name"`
+        OwnerId uint64 `db:"owner_uid"`
+}
+
+type LstEntity struct {
+        Id        sql.NullInt32 `db:"id"`
+        LstId     int64         `db:"lst_id"`
+        Name      string        `db:"name"`
+        ParentDir string        `db:"parent_dir"`
+}
+
+func (le *LstEntity) Path() string <span class="cov0" title="0">{
+        return filepath.Join(le.ParentDir, le.Name)
+}</span>
+
+func (ue *UserEntity) Path() string <span class="cov0" title="0">{
+        return filepath.Join(ue.ParentDir, ue.Name)
+}</span>
+
+func (ul *UserLink) Path(db *sqlx.DB) (string, error) <span class="cov0" title="0">{
+        le, err := GetLstEntity(db, int(ul.ParentLstEntityId))
+        if err != nil </span><span class="cov0" title="0">{
+                return "", err
+        }</span>
+
+        <span class="cov0" title="0">return filepath.Join(le.Path(), ul.Name), nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file2" style="display: none">package downloading
+
+import (
+        "encoding/json"
+        "io"
+        "os"
+
+        "github.com/jmoiron/sqlx"
+        "github.com/unkmonster/tmd2/database"
+        "github.com/unkmonster/tmd2/twitter"
+)
+
+type TweetDumper struct {
+        data  map[int][]*twitter.Tweet
+        set   map[int]map[uint64]struct{}
+        count int
+}
+
+func NewDumper() *TweetDumper <span class="cov0" title="0">{
+        td := TweetDumper{}
+        td.data = make(map[int][]*twitter.Tweet)
+        td.set = make(map[int]map[uint64]struct{})
+        return &amp;td
+}</span>
+
+func (td *TweetDumper) Push(eid int, tweet ...*twitter.Tweet) int <span class="cov0" title="0">{
+        _, ok := td.data[eid]
+        if !ok </span><span class="cov0" title="0">{
+                td.data[eid] = make([]*twitter.Tweet, 0, len(tweet))
+                td.set[eid] = make(map[uint64]struct{})
+        }</span>
+
+        <span class="cov0" title="0">oldCount := td.count
+
+        for _, tw := range tweet </span><span class="cov0" title="0">{
+                _, exist := td.set[eid][tw.Id]
+                if exist </span><span class="cov0" title="0">{
+                        continue</span>
+                }
+                <span class="cov0" title="0">td.data[eid] = append(td.data[eid], tw)
+                td.set[eid][tw.Id] = struct{}{}
+                td.count++</span>
+        }
+        <span class="cov0" title="0">return td.count - oldCount</span>
+}
+
+func (td *TweetDumper) Load(path string) error <span class="cov0" title="0">{
+        file, err := os.OpenFile(path, os.O_RDONLY, 0)
+        if os.IsNotExist(err) </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+        <span class="cov0" title="0">if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">defer file.Close()
+
+        data, err := io.ReadAll(file)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">loaded := make(map[int][]*twitter.Tweet)
+        err = json.Unmarshal(data, &amp;loaded)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">for k, v := range loaded </span><span class="cov0" title="0">{
+                td.Push(k, v...)
+        }</span>
+        <span class="cov0" title="0">return nil</span>
+}
+
+func (td *TweetDumper) Dump(path string) error <span class="cov0" title="0">{
+        data, err := json.MarshalIndent(td.data, "", "    ")
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">return os.WriteFile(path, data, 0666)</span>
+}
+
+func (td *TweetDumper) Clear() <span class="cov0" title="0">{
+        td.data = make(map[int][]*twitter.Tweet)
+        td.set = make(map[int]map[uint64]struct{})
+        td.count = 0
+}</span>
+
+func (td *TweetDumper) GetTotal(db *sqlx.DB) ([]*TweetInEntity, error) <span class="cov0" title="0">{
+        results := make([]*TweetInEntity, 0, td.count)
+
+        for k, v := range td.data </span><span class="cov0" title="0">{
+                e, err := database.GetUserEntity(db, k)
+                if err != nil </span><span class="cov0" title="0">{
+                        return nil, err
+                }</span>
+                <span class="cov0" title="0">ue := UserEntity{db: db, entity: e}
+
+                for _, tw := range v </span><span class="cov0" title="0">{
+                        results = append(results, &amp;TweetInEntity{Tweet: tw, Entity: &amp;ue})
+                }</span>
+        }
+        <span class="cov0" title="0">return results, nil</span>
+}
+
+func (td *TweetDumper) Count() int <span class="cov0" title="0">{
+        return td.count
+}</span>
+</pre>
+		
+		<pre class="file" id="file3" style="display: none">package downloading
+
+import (
+        "os"
+        "path/filepath"
+        "time"
+
+        "github.com/jmoiron/sqlx"
+        "github.com/unkmonster/tmd2/database"
+)
+
+// 路径Plus
+type SmartPath interface {
+        Create() error
+        Rename(string) error
+        Remove() error
+        LoadRecordedName() (bool, error)
+        Name() string
+        Path() (string, error)
+        SetName(name string)
+        Id() int
+}
+
+func syncPath(path SmartPath, expectedName string) error <span class="cov0" title="0">{
+        ok, err := path.LoadRecordedName()
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">if !ok </span><span class="cov0" title="0">{
+                path.SetName(expectedName)
+                return path.Create()
+        }</span>
+        <span class="cov0" title="0">if path.Name() != expectedName </span><span class="cov0" title="0">{
+                return path.Rename(expectedName)
+        }</span> else<span class="cov0" title="0"> {
+                p, err := path.Path()
+                if err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+                // 不处理改名也不处理创建，仍要确保路径目录可用
+                <span class="cov0" title="0">err = os.Mkdir(p, 0755)
+                if err == nil || os.IsExist(err) </span><span class="cov0" title="0">{
+                        return nil
+                }</span>
+                <span class="cov0" title="0">return err</span>
+        }
+}
+
+type UserEntity struct {
+        entity *database.UserEntity
+        db     *sqlx.DB
+}
+
+func NewUserEntity(db *sqlx.DB, uid uint64, parentDir string) *UserEntity <span class="cov0" title="0">{
+        ue := UserEntity{}
+        entity := database.UserEntity{}
+        entity.Uid = uid
+        entity.ParentDir = parentDir
+        ue.db = db
+        ue.entity = &amp;entity
+        return &amp;ue
+}</span>
+
+func (ue *UserEntity) Create() error <span class="cov0" title="0">{
+        path, err := ue.Path()
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">if err := os.Mkdir(path, 0755); err != nil &amp;&amp; !os.IsExist(err) </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">return database.CreateUserEntity(ue.db, ue.entity)</span>
+}
+
+func (ue *UserEntity) Remove() error <span class="cov0" title="0">{
+        path, err := ue.Path()
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">if err := os.RemoveAll(path); err != nil &amp;&amp; !os.IsNotExist(err) </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">return database.DelUserEntity(ue.db, uint32(ue.entity.Id.Int32))</span>
+}
+
+func (ue *UserEntity) Rename(title string) error <span class="cov0" title="0">{
+        old, err := ue.Path()
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">newPath := filepath.Join(filepath.Dir(old), title)
+        err = os.Rename(old, newPath)
+        if os.IsNotExist(err) </span><span class="cov0" title="0">{
+                err = os.Mkdir(newPath, 0755)
+        }</span>
+        <span class="cov0" title="0">if err != nil &amp;&amp; !os.IsExist(err) </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">ue.entity.Name = title
+        return database.UpdateUserEntity(ue.db, ue.entity)</span>
+}
+
+func (ue *UserEntity) Path() (string, error) <span class="cov0" title="0">{
+        return ue.entity.Path(), nil
+}</span>
+
+func (ue *UserEntity) Name() string <span class="cov0" title="0">{
+        return ue.entity.Name
+}</span>
+
+func (ue *UserEntity) LoadRecordedName() (bool, error) <span class="cov0" title="0">{
+        var entity *database.UserEntity
+        var err error
+        entity, err = database.LocateUserEntity(ue.db, ue.entity.Uid, ue.entity.ParentDir)
+
+        if err != nil </span><span class="cov0" title="0">{
+                return false, err
+        }</span>
+        <span class="cov0" title="0">if entity == nil </span><span class="cov0" title="0">{
+                return false, nil
+        }</span>
+        <span class="cov0" title="0">ue.entity = entity
+        return true, nil</span>
+}
+
+func (ue *UserEntity) SetName(name string) <span class="cov0" title="0">{
+        ue.entity.Name = name
+}</span>
+
+func (ue *UserEntity) Id() int <span class="cov0" title="0">{
+        return int(ue.entity.Id.Int32)
+}</span>
+
+func (ue *UserEntity) LatestReleaseTime() time.Time <span class="cov0" title="0">{
+        return ue.entity.LatestReleaseTime.Time
+}</span>
+
+func (ue *UserEntity) SetLatestReleaseTime(t time.Time) error <span class="cov0" title="0">{
+        err := database.SetUserEntityLatestReleaseTime(ue.db, int(ue.entity.Id.Int32), t)
+        if err == nil </span><span class="cov0" title="0">{
+                ue.entity.LatestReleaseTime.Scan(t)
+        }</span>
+        <span class="cov0" title="0">return err</span>
+}
+
+func (ue *UserEntity) Uid() uint64 <span class="cov0" title="0">{
+        return ue.entity.Uid
+}</span>
+
+type ListEntity struct {
+        entity *database.LstEntity
+        db     *sqlx.DB
+}
+
+func NewListEntity(db *sqlx.DB, lid int64, parentDir string) *ListEntity <span class="cov0" title="0">{
+        le := ListEntity{}
+        entity := database.LstEntity{}
+        entity.LstId = lid
+        entity.ParentDir = parentDir
+        le.db = db
+        le.entity = &amp;entity
+        return &amp;le
+}</span>
+
+func (ue *ListEntity) Create() error <span class="cov0" title="0">{
+        path, _ := ue.Path()
+        if err := os.Mkdir(path, 0755); err != nil &amp;&amp; !os.IsExist(err) </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+        <span class="cov0" title="0">return database.CreateLstEntity(ue.db, ue.entity)</span>
+}
+
+func (ue *ListEntity) Remove() error <span class="cov0" title="0">{
+        path, _ := ue.Path()
+        if err := os.RemoveAll(path); err != nil &amp;&amp; !os.IsNotExist(err) </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">return database.DelLstEntity(ue.db, int(ue.entity.Id.Int32))</span>
+}
+
+func (ue *ListEntity) Rename(title string) error <span class="cov0" title="0">{
+        path, _ := ue.Path()
+        newPath := filepath.Join(filepath.Dir(path), title)
+        err := os.Rename(path, newPath)
+        if os.IsNotExist(err) </span><span class="cov0" title="0">{
+                err = os.Mkdir(newPath, 0755)
+        }</span>
+        <span class="cov0" title="0">if err != nil &amp;&amp; !os.IsExist(err) </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">ue.entity.Name = title
+        return database.UpdateLstEntity(ue.db, ue.entity)</span>
+}
+
+func (ue *ListEntity) Path() (string, error) <span class="cov0" title="0">{
+        return ue.entity.Path(), nil
+}</span>
+
+func (ue ListEntity) Name() string <span class="cov0" title="0">{
+        return ue.entity.Name
+}</span>
+
+func (ue *ListEntity) LoadRecordedName() (bool, error) <span class="cov0" title="0">{
+        entity, err := database.LocateLstEntity(ue.db, ue.entity.LstId, ue.entity.ParentDir)
+        if err != nil </span><span class="cov0" title="0">{
+                return false, err
+        }</span>
+        <span class="cov0" title="0">if entity == nil </span><span class="cov0" title="0">{
+                return false, nil
+        }</span>
+        <span class="cov0" title="0">ue.entity = entity
+        return true, nil</span>
+}
+
+func (ue *ListEntity) SetName(name string) <span class="cov0" title="0">{
+        ue.entity.Name = name
+}</span>
+
+func (ue *ListEntity) Id() int <span class="cov0" title="0">{
+        return int(ue.entity.Id.Int32)
+}</span>
+
+func updateUserLink(lnk *database.UserLink, db *sqlx.DB, path string) error <span class="cov0" title="0">{
+        name := filepath.Base(path)
+
+        linkpath, err := lnk.Path(db)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">path, err = filepath.Abs(path)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">if lnk.Name == name </span><span class="cov0" title="0">{
+                // 用户未改名，但仍应确保链接存在
+                err = os.Symlink(path, linkpath)
+                if os.IsExist(err) </span><span class="cov0" title="0">{
+                        err = nil
+                }</span>
+                <span class="cov0" title="0">return err</span>
+        }
+
+        <span class="cov0" title="0">newlinkpath := filepath.Join(filepath.Dir(linkpath), name)
+
+        if err = os.RemoveAll(linkpath); err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">if err = os.Symlink(path, newlinkpath); err != nil &amp;&amp; !os.IsExist(err) </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">if err = database.UpdateUserLink(db, lnk.Id.Int32, name); err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">lnk.Name = name
+        return nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file4" style="display: none">package downloading
+
+import (
+        "fmt"
+        "io"
+        "os"
+        "os/signal"
+        "path/filepath"
+        "runtime"
+        "sync"
+        "syscall"
+        "time"
+
+        "github.com/go-resty/resty/v2"
+        "github.com/gookit/color"
+        "github.com/unkmonster/tmd2/internal/utils"
+        "github.com/unkmonster/tmd2/twitter"
+)
+
+type PackgedTweet interface {
+        GetTweet() *twitter.Tweet
+        GetPath() string
+}
+
+type TweetInDir struct {
+        tweet *twitter.Tweet
+        path  string
+}
+
+func (pt TweetInDir) GetTweet() *twitter.Tweet <span class="cov0" title="0">{
+        return pt.tweet
+}</span>
+
+func (pt TweetInDir) GetPath() string <span class="cov0" title="0">{
+        return pt.path
+}</span>
+
+var mutex sync.Mutex
+
+// 任何一个 url 下载失败直接返回
+func downloadTweetMedia(client *resty.Client, dir string, tweet *twitter.Tweet) error <span class="cov0" title="0">{
+        text := utils.WinFileName(tweet.Text)
+
+        for _, u := range tweet.Urls </span><span class="cov0" title="0">{
+                ext, err := utils.GetExtFromUrl(u)
+                if err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+
+                // 请求
+                <span class="cov0" title="0">resp, err := client.R().Get(u)
+                if err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+                <span class="cov0" title="0">if err := utils.CheckRespStatus(resp); err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+
+                // 转储
+                <span class="cov0" title="0">mutex.Lock()
+                path, err := utils.UniquePath(filepath.Join(dir, text+ext))
+                if err != nil </span><span class="cov0" title="0">{
+                        mutex.Unlock()
+                        return err
+                }</span>
+                <span class="cov0" title="0">file, err := os.Create(path)
+                mutex.Unlock()
+                if err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+                <span class="cov0" title="0">defer os.Chtimes(path, time.Time{}, tweet.CreatedAt)
+                defer file.Close()
+
+                _, err = io.WriteString(file, resp.String())
+                if err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+        }
+
+        <span class="cov0" title="0">fmt.Printf("%s %s\n", color.FgLightMagenta.Render("["+tweet.Creator.Title()+"]"), text)
+        return nil</span>
+}
+
+var MaxDownloadRoutine int
+
+// TODO 多列表同时下载仍会重复同步用户
+
+// 记录本次程序运行已同步过的用户
+var syncedUsers sync.Map
+
+func init() <span class="cov0" title="0">{
+        MaxDownloadRoutine = runtime.GOMAXPROCS(0) * 5
+        //color.Info.Tips("MAX_DOWNLOAD_ROUTINE: %d\n", maxDownloadRoutine)
+}</span>
+
+type workerController struct {
+        Wg        *sync.WaitGroup
+        cancelled func() bool
+        abort     func()
+}
+
+func tweetDownloader(client *resty.Client, wc workerController, errch chan&lt;- PackgedTweet, twech &lt;-chan PackgedTweet) <span class="cov0" title="0">{
+        var pt PackgedTweet
+        defer wc.Wg.Done()
+        defer func() </span><span class="cov0" title="0">{
+                if p := recover(); p != nil </span><span class="cov0" title="0">{
+                        wc.abort() // 这将导致 getting worker 很快结束并关闭 tweet chan
+                        if pt != nil </span><span class="cov0" title="0">{
+                                errch &lt;- pt
+                        }</span>
+                        // 确保只有1个协程的情况下，未能下载完毕的推文仍然会全部推送到 errch
+                        <span class="cov0" title="0">for pt := range twech </span><span class="cov0" title="0">{
+                                errch &lt;- pt
+                        }</span>
+                        <span class="cov0" title="0">color.Error.Tips("[downloading worker]: %v", p)</span>
+                }
+        }()
+
+        <span class="cov0" title="0">for pt = range twech </span><span class="cov0" title="0">{
+                if wc.cancelled() </span><span class="cov0" title="0">{
+                        errch &lt;- pt
+                        continue</span>
+                }
+
+                <span class="cov0" title="0">path := pt.GetPath()
+                if path == "" </span><span class="cov0" title="0">{
+                        errch &lt;- pt
+                        continue</span>
+                }
+                <span class="cov0" title="0">err := downloadTweetMedia(client, path, pt.GetTweet())
+                if err != nil &amp;&amp; !utils.IsStatusCode(err, 404) </span><span class="cov0" title="0">{
+                        errch &lt;- pt
+                }</span>
+        }
+}
+
+func BatchDownloadTweet(client *resty.Client, pts ...PackgedTweet) []PackgedTweet <span class="cov0" title="0">{
+        var errChan = make(chan PackgedTweet)
+        var tweetChan = make(chan PackgedTweet, len(pts))
+        var abortChan = make(chan struct{})
+        var wg sync.WaitGroup // number of working goroutines
+        var numRoutine = min(len(pts), MaxDownloadRoutine)
+
+        for _, pt := range pts </span><span class="cov0" title="0">{
+                tweetChan &lt;- pt
+        }</span>
+        <span class="cov0" title="0">close(tweetChan)
+
+        abort := sync.OnceFunc(func() </span><span class="cov0" title="0">{
+                close(abortChan)
+        }</span>)
+
+        <span class="cov0" title="0">cancelled := func() bool </span><span class="cov0" title="0">{
+                select </span>{
+                case &lt;-abortChan:<span class="cov0" title="0">
+                        return true</span>
+                default:<span class="cov0" title="0">
+                        return false</span>
+                }
+        }
+
+        // 信号相关
+        <span class="cov0" title="0">sigChan := make(chan os.Signal, 1)
+        signal.Notify(sigChan, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT)
+        defer signal.Stop(sigChan)
+
+        wc := workerController{}
+        wc.abort = abort
+        wc.cancelled = cancelled
+        wc.Wg = &amp;wg
+
+        for i := 0; i &lt; numRoutine; i++ </span><span class="cov0" title="0">{
+                wg.Add(1)
+                go tweetDownloader(client, wc, errChan, tweetChan)
+        }</span>
+
+        <span class="cov0" title="0">go func() </span><span class="cov0" title="0">{
+                wg.Wait()
+                close(errChan)
+        }</span>()
+
+        <span class="cov0" title="0">errors := []PackgedTweet{}
+        for </span><span class="cov0" title="0">{
+                select </span>{
+                case pt, ok := &lt;-errChan:<span class="cov0" title="0">
+                        if !ok </span><span class="cov0" title="0">{
+                                return errors
+                        }</span>
+                        <span class="cov0" title="0">errors = append(errors, pt)</span>
+                case sig := &lt;-sigChan:<span class="cov0" title="0">
+                        color.Warn.Tips("caught signal: %v", sig)
+                        abort()</span>
+                }
+        }
+}
+</pre>
+		
+		<pre class="file" id="file5" style="display: none">package downloading
+
+import (
+        "os"
+        "os/signal"
+        "runtime"
+        "sync"
+        "syscall"
+
+        "github.com/go-resty/resty/v2"
+        "github.com/gookit/color"
+        "github.com/jmoiron/sqlx"
+        "github.com/unkmonster/tmd2/database"
+        "github.com/unkmonster/tmd2/internal/utils"
+        "github.com/unkmonster/tmd2/twitter"
+)
+
+type TweetInEntity struct {
+        Tweet  *twitter.Tweet
+        Entity *UserEntity
+}
+
+func (pt TweetInEntity) GetTweet() *twitter.Tweet <span class="cov0" title="0">{
+        return pt.Tweet
+}</span>
+
+func (pt TweetInEntity) GetPath() string <span class="cov0" title="0">{
+        path, err := pt.Entity.Path()
+        if err != nil </span><span class="cov0" title="0">{
+                return ""
+        }</span>
+        <span class="cov0" title="0">return path</span>
+}
+
+// var syncedListUsers = make(map[uint64]map[int64]struct{})
+var syncedListUsers sync.Map //leid -&gt; uid
+
+func BatchUserDownload(client *resty.Client, db *sqlx.DB, users []*twitter.User, dir string, listEntityId *int) []*TweetInEntity <span class="cov0" title="0">{
+        uidToUser := make(map[uint64]*twitter.User)
+        userChan := make(chan *twitter.User, len(users))
+        for _, u := range users </span><span class="cov0" title="0">{
+                userChan &lt;- u
+                uidToUser[u.Id] = u
+        }</span>
+        <span class="cov0" title="0">close(userChan)
+
+        getterCount := min(len(users), 3*runtime.GOMAXPROCS(0))
+        entityChan := make(chan *UserEntity, len(users))
+        tweetChan := make(chan PackgedTweet, MaxDownloadRoutine) // 尽量不让任何下载例程闲置
+        errch := make(chan PackgedTweet)
+        abortChan := make(chan struct{})
+        updaterWg := sync.WaitGroup{}
+        getterWg := sync.WaitGroup{}
+        downloaderWg := sync.WaitGroup{}
+
+        // 导致 cancelled() 返回真，后续调用无效
+        abort := sync.OnceFunc(func() </span><span class="cov0" title="0">{
+                close(abortChan)
+        }</span>)
+
+        <span class="cov0" title="0">cancelled := func() bool </span><span class="cov0" title="0">{
+                select </span>{
+                case &lt;-abortChan:<span class="cov0" title="0">
+                        return true</span>
+                default:<span class="cov0" title="0">
+                        return false</span>
+                }
+        }
+
+        <span class="cov0" title="0">panicHandler := func(name string) </span><span class="cov0" title="0">{
+                if p := recover(); p != nil </span><span class="cov0" title="0">{
+                        color.Danger.Printf("[%s] panic: %v\n", name, p)
+                        abort()
+                }</span>
+        }
+
+        // 信号相关
+        <span class="cov0" title="0">sigChan := make(chan os.Signal, 1)
+        signal.Notify(sigChan, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT)
+        defer signal.Stop(sigChan)
+
+        userUpdater := func() </span><span class="cov0" title="0">{
+                defer updaterWg.Done()
+                defer panicHandler("sync worker")
+                for u := range userChan </span><span class="cov0" title="0">{
+                        if cancelled() </span><span class="cov0" title="0">{
+                                break</span>
+                        }
+
+                        <span class="cov0" title="0">var pathEntity *UserEntity
+                        var err error
+
+                        pe, loaded := syncedUsers.Load(u.Id)
+                        if !loaded </span><span class="cov0" title="0">{
+                                pathEntity, err = syncUserAndEntity(db, u, dir)
+                                if err != nil </span><span class="cov0" title="0">{
+                                        color.Error.Tips("[sync worker] failed to sync user or entity: %v", err)
+                                        continue</span>
+                                }
+                                <span class="cov0" title="0">syncedUsers.Store(u.Id, pathEntity)
+                                entityChan &lt;- pathEntity
+
+                                // 同步所有现存的指向此用户的符号链接
+                                upath, _ := pathEntity.Path()
+                                linkds, err := database.GetUserLinks(db, u.Id)
+                                if err != nil </span><span class="cov0" title="0">{
+                                        color.Error.Tips("[sync worker] failed to get links to %s: %v", u.Title(), err)
+                                        continue</span>
+                                }
+
+                                <span class="cov0" title="0">for _, linkd := range linkds </span><span class="cov0" title="0">{
+                                        if err = updateUserLink(linkd, db, upath); err != nil </span><span class="cov0" title="0">{
+                                                color.Error.Tips("[sync worker] failed to sync link: %v", err)
+                                        }</span>
+                                        <span class="cov0" title="0">sl, _ := syncedListUsers.LoadOrStore(int(linkd.ParentLstEntityId), &amp;sync.Map{})
+                                        syncedList := sl.(*sync.Map)
+                                        syncedList.Store(u.Id, struct{}{})</span>
+                                }
+
+                        } else<span class="cov0" title="0"> {
+                                pathEntity = pe.(*UserEntity)
+                                color.Note.Printf("[sync worker] skiped synced user '%s'\n", u.Title())
+                        }</span>
+
+                        // 即便同步一个用户时也同步了所有指向此用户的链接，
+                        // 但此用户仍可能会是一个新的 “列表-用户”，所以判断此用户链接是否同步过，
+                        // 如果否，那么创建一个属于此列表的用户链接
+                        <span class="cov0" title="0">if listEntityId == nil </span><span class="cov0" title="0">{
+                                continue</span>
+                        }
+                        <span class="cov0" title="0">sl, _ := syncedListUsers.LoadOrStore(*listEntityId, &amp;sync.Map{})
+                        syncedList := sl.(*sync.Map)
+                        _, loaded = syncedList.LoadOrStore(u.Id, struct{}{})
+                        if loaded </span><span class="cov0" title="0">{
+                                //color.Note.Printf("[sync worker] skiped synced list user %d/%s\n", *listEntityId, u.Title())
+                                continue</span>
+                        }
+
+                        // 为当前列表的新用户创建符号链接
+                        <span class="cov0" title="0">upath, _ := pathEntity.Path()
+                        var linkname = pathEntity.Name()
+
+                        curlink := &amp;database.UserLink{}
+                        curlink.Name = linkname
+                        curlink.ParentLstEntityId = int32(*listEntityId)
+                        curlink.Uid = u.Id
+
+                        linkpath, err := curlink.Path(db)
+                        if err == nil </span><span class="cov0" title="0">{
+                                if err = os.Symlink(upath, linkpath); err == nil || os.IsExist(err) </span><span class="cov0" title="0">{
+                                        err = database.CreateUserLink(db, curlink)
+                                }</span>
+                        }
+                        <span class="cov0" title="0">if err != nil </span><span class="cov0" title="0">{
+                                color.Error.Tips("[sync worker] failed to create link: %v", err)
+                        }</span>
+                }
+        }
+
+        <span class="cov0" title="0">tweetGetter := func() </span><span class="cov0" title="0">{
+                defer getterWg.Done()
+                defer panicHandler("getting worker")
+
+                for entity := range entityChan </span><span class="cov0" title="0">{
+                        if cancelled() </span><span class="cov0" title="0">{
+                                break</span>
+                        }
+                        <span class="cov0" title="0">user := uidToUser[entity.Uid()]
+                        tweets, err := user.GetMeidas(client, &amp;utils.TimeRange{Min: entity.LatestReleaseTime()})
+                        if utils.IsStatusCode(err, 429) </span><span class="cov0" title="0">{
+                                color.Error.Tips("[getting worker]: %v", err)
+                                abort()
+                                continue</span>
+                        }
+                        <span class="cov0" title="0">if err != nil </span><span class="cov0" title="0">{
+                                color.Error.Tips("[getting worker] %s: %v", entity.Name(), err)
+                                continue</span>
+                        }
+                        <span class="cov0" title="0">if len(tweets) == 0 </span><span class="cov0" title="0">{
+                                continue</span>
+                        }
+                        <span class="cov0" title="0">if err := entity.SetLatestReleaseTime(tweets[0].CreatedAt); err != nil </span><span class="cov0" title="0">{
+                                color.Error.Tips("[getting worker] %s: %v", entity.Name(), err)
+                                continue</span>
+                        }
+
+                        <span class="cov0" title="0">for _, tw := range tweets </span><span class="cov0" title="0">{
+                                pt := TweetInEntity{Tweet: tw, Entity: entity}
+                                tweetChan &lt;- &amp;pt
+                        }</span>
+                }
+        }
+
+        <span class="cov0" title="0">for i := 0; i &lt; getterCount; i++ </span><span class="cov0" title="0">{
+                updaterWg.Add(1)
+                go userUpdater()
+                getterWg.Add(1)
+                go tweetGetter()
+        }</span>
+
+        <span class="cov0" title="0">wc := workerController{}
+        wc.abort = abort
+        wc.cancelled = cancelled
+        wc.Wg = &amp;downloaderWg
+
+        for i := 0; i &lt; MaxDownloadRoutine; i++ </span><span class="cov0" title="0">{
+                downloaderWg.Add(1)
+                go tweetDownloader(client, wc, errch, tweetChan)
+        }</span>
+
+        //closer
+        <span class="cov0" title="0">go func() </span><span class="cov0" title="0">{
+                updaterWg.Wait()
+                close(entityChan)
+                //log.Printf("entity chan has closed\n")
+
+                getterWg.Wait()
+                close(tweetChan)
+                //log.Printf("tweet chan has closed\n")
+
+                downloaderWg.Wait()
+                close(errch)
+                //log.Printf("failureTw chan has closed\n")
+        }</span>()
+
+        <span class="cov0" title="0">failures := []*TweetInEntity{}
+        for </span><span class="cov0" title="0">{
+                select </span>{
+                case pt, ok := &lt;-errch:<span class="cov0" title="0">
+                        if !ok </span><span class="cov0" title="0">{
+                                // errch 已关闭，退出循环
+                                return failures
+                        }</span>
+                        <span class="cov0" title="0">failures = append(failures, pt.(*TweetInEntity))</span>
+                case sig := &lt;-sigChan:<span class="cov0" title="0">
+                        abort() // 接收到信号，执行中断操作
+                        color.Warn.Tips("caught signal: %v", sig)</span>
+                }
+        }
+}
+
+func downloadList(client *resty.Client, db *sqlx.DB, list twitter.ListBase, dir string, realDir string) ([]*TweetInEntity, error) <span class="cov0" title="0">{
+        expectedTitle := utils.WinFileName(list.Title())
+        entity := NewListEntity(db, list.GetId(), dir)
+        if err := syncPath(entity, expectedTitle); err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov0" title="0">members, err := list.GetMembers(client)
+        if err != nil || len(members) == 0 </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov0" title="0">eid := entity.Id()
+        return BatchUserDownload(client, db, members, realDir, &amp;eid), nil</span>
+}
+
+func syncList(db *sqlx.DB, list *twitter.List) error <span class="cov0" title="0">{
+        listdb, err := database.GetLst(db, list.Id)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">if listdb == nil </span><span class="cov0" title="0">{
+                return database.CreateLst(db, &amp;database.Lst{Id: list.Id, Name: list.Name, OwnerId: list.Creator.Id})
+        }</span>
+        <span class="cov0" title="0">return database.UpdateLst(db, &amp;database.Lst{Id: list.Id, Name: list.Name, OwnerId: list.Creator.Id})</span>
+}
+
+func DownloadList(client *resty.Client, db *sqlx.DB, list twitter.ListBase, dir string, realDir string) ([]*TweetInEntity, error) <span class="cov0" title="0">{
+        tlist, ok := list.(*twitter.List)
+        if ok </span><span class="cov0" title="0">{
+                if err := syncList(db, tlist); err != nil </span><span class="cov0" title="0">{
+                        return nil, err
+                }</span>
+        }
+        <span class="cov0" title="0">return downloadList(client, db, list, dir, realDir)</span>
+}
+</pre>
+		
+		<pre class="file" id="file6" style="display: none">package downloading
+
+import (
+        "github.com/go-resty/resty/v2"
+        "github.com/gookit/color"
+        "github.com/jmoiron/sqlx"
+        "github.com/unkmonster/tmd2/database"
+        "github.com/unkmonster/tmd2/internal/utils"
+        "github.com/unkmonster/tmd2/twitter"
+)
+
+// 更新数据库中对用户的记录
+func syncUser(db *sqlx.DB, user *twitter.User) error <span class="cov0" title="0">{
+        renamed := false
+        isNew := false
+        usrdb, err := database.GetUserById(db, user.Id)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">if usrdb == nil </span><span class="cov0" title="0">{
+                isNew = true
+                usrdb = &amp;database.User{}
+                usrdb.Id = user.Id
+        }</span> else<span class="cov0" title="0"> {
+                renamed = usrdb.Name != user.Name || usrdb.ScreenName != user.ScreenName
+        }</span>
+
+        <span class="cov0" title="0">usrdb.FriendsCount = user.FriendsCount
+        usrdb.IsProtected = user.IsProtected
+        usrdb.Name = user.Name
+        usrdb.ScreenName = user.ScreenName
+
+        if isNew </span><span class="cov0" title="0">{
+                err = database.CreateUser(db, usrdb)
+        }</span> else<span class="cov0" title="0"> {
+                err = database.UpdateUser(db, usrdb)
+        }</span>
+        <span class="cov0" title="0">if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">if renamed || isNew </span><span class="cov0" title="0">{
+                err = database.RecordUserPreviousName(db, user.Id, user.Name, user.ScreenName)
+        }</span>
+        <span class="cov0" title="0">return err</span>
+}
+
+func getTweetAndUpdateLatestReleaseTime(client *resty.Client, user *twitter.User, entity *UserEntity) ([]*twitter.Tweet, error) <span class="cov0" title="0">{
+        tweets, err := user.GetMeidas(client, &amp;utils.TimeRange{Min: entity.LatestReleaseTime()})
+        if err != nil || len(tweets) == 0 </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">if err := entity.SetLatestReleaseTime(tweets[0].CreatedAt); err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">return tweets, nil</span>
+}
+
+func DownloadUser(db *sqlx.DB, client *resty.Client, user *twitter.User, dir string) ([]PackgedTweet, error) <span class="cov0" title="0">{
+        _, loaded := syncedUsers.Load(user.Id)
+        if loaded </span><span class="cov0" title="0">{
+                color.Note.Printf("Skiped user '%s'\n", user.Title())
+                return nil, nil
+        }</span>
+        <span class="cov0" title="0">entity, err := syncUserAndEntity(db, user, dir)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov0" title="0">syncedUsers.Store(user.Id, entity)
+        tweets, err := getTweetAndUpdateLatestReleaseTime(client, user, entity)
+        if err != nil || len(tweets) == 0 </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        // 打包推文
+        <span class="cov0" title="0">pts := make([]PackgedTweet, 0, len(tweets))
+        for _, tw := range tweets </span><span class="cov0" title="0">{
+                pts = append(pts, TweetInEntity{Tweet: tw, Entity: entity})
+        }</span>
+
+        <span class="cov0" title="0">failures := BatchDownloadTweet(client, pts...)
+        return failures, nil</span>
+}
+
+func syncUserAndEntity(db *sqlx.DB, user *twitter.User, dir string) (*UserEntity, error) <span class="cov0" title="0">{
+        if err := syncUser(db, user); err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">expectedTitle := utils.WinFileName(user.Title())
+
+        entity := NewUserEntity(db, user.Id, dir)
+        err := syncPath(entity, expectedTitle)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">return entity, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file7" style="display: none">package utils
+
+type Comparable interface {
+        LessThan(Comparable) bool
+        GreaterThan(Comparable) bool
+}
+
+func rbsearch(items []Comparable, target Comparable) (int, int, int) <span class="cov0" title="0">{
+        i, j := 0, len(items)-1
+        for i &lt;= j </span><span class="cov0" title="0">{
+                m := i + (j-i)/2
+                if items[m].LessThan(target) </span><span class="cov0" title="0">{
+                        j = m - 1
+                }</span> else<span class="cov0" title="0"> if items[m].GreaterThan(target) </span><span class="cov0" title="0">{
+                        i = m + 1
+                }</span> else<span class="cov0" title="0"> {
+                        return m, i, j
+                }</span>
+        }
+        <span class="cov0" title="0">return len(items), i, j</span>
+}
+
+func RFirstGreaterEqual(items []Comparable, target Comparable) int <span class="cov0" title="0">{
+        r, _, j := rbsearch(items, target)
+        if r == len(items) </span><span class="cov0" title="0">{
+                return j
+        }</span>
+        <span class="cov0" title="0">return r</span>
+}
+
+func RFirstLessEqual(items []Comparable, target Comparable) int <span class="cov0" title="0">{
+        r, i, _ := rbsearch(items, target)
+        if r == len(items) </span><span class="cov0" title="0">{
+                return i
+        }</span>
+        <span class="cov0" title="0">return r</span>
+}
+</pre>
+		
+		<pre class="file" id="file8" style="display: none">package utils
+
+import (
+        "bytes"
+        "fmt"
+        "os"
+        "path/filepath"
+        "regexp"
+        "strconv"
+        "strings"
+        "unicode/utf8"
+)
+
+var (
+        reUrl           = regexp.MustCompile(`(https?|ftp|file)://[-A-Za-z0-9+&amp;@#/%?=~_|!:,.;]+[-A-Za-z0-9+&amp;@#/%=~_|]`)
+        reWinNonSupport = regexp.MustCompile(`[/\\:*?"&lt;&gt;\|]`)
+)
+
+func PathExists(path string) (bool, error) <span class="cov8" title="1">{
+        _, err := os.Lstat(path)
+
+        if err == nil </span><span class="cov8" title="1">{
+
+                return true, nil
+
+        }</span>
+
+        <span class="cov8" title="1">if os.IsNotExist(err) </span><span class="cov8" title="1">{
+
+                return false, nil
+
+        }</span>
+        <span class="cov0" title="0">return false, err</span>
+}
+
+// reserve 5 bytes for suffix
+const maxFileNameLen = 250
+
+// 将无后缀的文件名更新为有效的 Windows 文件名
+func WinFileName(name string) string <span class="cov8" title="1">{
+        // 将字节切片转换为字符串
+        // 使用正则表达式进行替换
+        name = reUrl.ReplaceAllString(name, "")
+        name = reWinNonSupport.ReplaceAllString(name, "")
+
+        // 创建一个缓冲区，避免多次分配
+        var buffer bytes.Buffer
+
+        // 遍历字符串，对字符进行处理
+        for _, ch := range name </span><span class="cov8" title="1">{
+                switch ch </span>{
+                case '\r':<span class="cov8" title="1">
+                        // 跳过 \r
+                        continue</span>
+                case '\n':<span class="cov8" title="1">
+                        // 将 \n 替换为空格
+                        if buffer.Len()+1 &gt; maxFileNameLen </span><span class="cov0" title="0">{
+                                break</span>
+                        }
+                        <span class="cov8" title="1">buffer.WriteRune(' ')</span>
+                default:<span class="cov8" title="1">
+                        // 其他字符直接添加到缓冲区
+                        if buffer.Len()+utf8.RuneLen(ch) &gt; maxFileNameLen </span><span class="cov0" title="0">{
+                                break</span>
+                        }
+                        <span class="cov8" title="1">buffer.WriteRune(ch)</span>
+                }
+        }
+
+        <span class="cov8" title="1">return buffer.String()</span>
+}
+
+func UniquePath(path string) (string, error) <span class="cov8" title="1">{
+        for </span><span class="cov8" title="1">{
+                exist, err := PathExists(path)
+                if err != nil </span><span class="cov0" title="0">{
+                        return "", err
+                }</span>
+                <span class="cov8" title="1">if !exist </span><span class="cov8" title="1">{
+                        return path, nil
+                }</span>
+
+                <span class="cov8" title="1">dir := filepath.Dir(path)
+                base := filepath.Base(path)
+                ext := filepath.Ext(path)
+                stem, _ := strings.CutSuffix(base, ext)
+                stemlen := len(stem)
+
+                // 处理已括号结尾的文件名
+                if stemlen &gt; 0 &amp;&amp; stem[stemlen-1] == ')' </span><span class="cov8" title="1">{
+                        if left := strings.LastIndex(stem, "("); left != -1 </span><span class="cov8" title="1">{
+
+                                index, err := strconv.Atoi(stem[left+1 : stemlen-1])
+                                if err == nil </span><span class="cov8" title="1">{
+                                        index++
+                                        stem = fmt.Sprintf("%s(%d)", stem[:left], index)
+                                        path = filepath.Join(dir, stem+ext)
+                                        continue</span>
+                                }
+                        }
+                }
+
+                <span class="cov8" title="1">path = filepath.Join(dir, stem+"(1)"+ext)</span>
+        }
+}
+</pre>
+		
+		<pre class="file" id="file9" style="display: none">package utils
+
+import (
+        "fmt"
+        "net/url"
+        "path/filepath"
+        "strings"
+
+        "github.com/go-resty/resty/v2"
+)
+
+func GetExtFromUrl(u string) (string, error) <span class="cov0" title="0">{
+        pu, err := url.Parse(u)
+        if err != nil </span><span class="cov0" title="0">{
+                return "", err
+        }</span>
+
+        <span class="cov0" title="0">return filepath.Ext(pu.Path), nil</span>
+}
+
+func CheckRespStatus(resp *resty.Response) error <span class="cov8" title="1">{
+        if resp.StatusCode() != 200 </span><span class="cov0" title="0">{
+                return &amp;HttpStatusError{Code: resp.StatusCode(), Msg: resp.String()}
+        }</span>
+        <span class="cov8" title="1">return nil</span>
+}
+
+func ParseCookie(cookie string) (map[string]string, error) <span class="cov0" title="0">{
+        results := make(map[string]string)
+        splited := strings.Split(cookie, ";")
+        for _, item := range splited </span><span class="cov0" title="0">{
+                item = strings.TrimSpace(item)
+                kv := strings.SplitN(item, "=", 2)
+                if len(kv) != 2 </span><span class="cov0" title="0">{
+                        return nil, fmt.Errorf("len(kv) should be 2 but '%v'", item)
+                }</span>
+                <span class="cov0" title="0">results[kv[0]] = kv[1]</span>
+        }
+        <span class="cov0" title="0">return results, nil</span>
+}
+
+type HttpStatusError struct {
+        Code int
+        Msg  string
+}
+
+func (err *HttpStatusError) Error() string <span class="cov0" title="0">{
+        return fmt.Sprintf("%d %s", err.Code, err.Msg)
+}</span>
+
+func IsStatusCode(err error, code int) bool <span class="cov0" title="0">{
+        e, ok := err.(*HttpStatusError)
+        if !ok </span><span class="cov0" title="0">{
+                return false
+        }</span>
+        <span class="cov0" title="0">return e.Code == code</span>
+}
+</pre>
+		
+		<pre class="file" id="file10" style="display: none">package main
+
+import (
+        "bufio"
+        "bytes"
+        "flag"
+        "fmt"
+        "io"
+        "log"
+        "os"
+        "os/signal"
+        "path/filepath"
+        "runtime"
+        "strconv"
+        "strings"
+        "syscall"
+
+        "github.com/go-resty/resty/v2"
+        "github.com/gookit/color"
+        "github.com/jmoiron/sqlx"
+        "github.com/unkmonster/tmd2/database"
+        "github.com/unkmonster/tmd2/downloading"
+        "github.com/unkmonster/tmd2/internal/utils"
+        "github.com/unkmonster/tmd2/twitter"
+        "gopkg.in/yaml.v3"
+)
+
+type Cookie struct {
+        AuthCoken string `yaml:"auth_token"`
+        Ct0       string `yaml:"ct0"`
+}
+
+type Config struct {
+        RootPath           string `yaml:"root_path"`
+        Cookie             Cookie `yaml:"cookie"`
+        MaxDownloadRoutine int    `yaml:"max_download_routine"`
+}
+
+type userArgs struct {
+        id         []uint64
+        screenName []string
+}
+
+func (u *userArgs) GetUser(client *resty.Client) ([]*twitter.User, error) <span class="cov0" title="0">{
+        users := []*twitter.User{}
+        for _, id := range u.id </span><span class="cov0" title="0">{
+                usr, err := twitter.GetUserById(client, id)
+                if err != nil </span><span class="cov0" title="0">{
+                        return nil, err
+                }</span>
+                <span class="cov0" title="0">users = append(users, usr)</span>
+        }
+
+        <span class="cov0" title="0">for _, screenName := range u.screenName </span><span class="cov0" title="0">{
+                usr, err := twitter.GetUserByScreenName(client, screenName)
+                if err != nil </span><span class="cov0" title="0">{
+                        return nil, err
+                }</span>
+                <span class="cov0" title="0">users = append(users, usr)</span>
+        }
+        <span class="cov0" title="0">return users, nil</span>
+}
+
+func (u *userArgs) Set(str string) error <span class="cov0" title="0">{
+        if u.id == nil </span><span class="cov0" title="0">{
+                u.id = make([]uint64, 0)
+                u.screenName = make([]string, 0)
+        }</span>
+
+        <span class="cov0" title="0">id, err := strconv.ParseUint(str, 10, 64)
+        if err != nil </span><span class="cov0" title="0">{
+                str, _ := strings.CutPrefix(str, "@")
+                u.screenName = append(u.screenName, str)
+        }</span> else<span class="cov0" title="0"> {
+                u.id = append(u.id, id)
+        }</span>
+        <span class="cov0" title="0">return nil</span>
+}
+
+func (u *userArgs) String() string <span class="cov0" title="0">{
+        return "string"
+}</span>
+
+type intArgs struct {
+        id []uint64
+}
+
+func (l *intArgs) Set(str string) error <span class="cov0" title="0">{
+        if l.id == nil </span><span class="cov0" title="0">{
+                l.id = make([]uint64, 0)
+        }</span>
+
+        <span class="cov0" title="0">id, err := strconv.ParseUint(str, 10, 64)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">l.id = append(l.id, id)
+        return nil</span>
+}
+
+func (a *intArgs) String() string <span class="cov0" title="0">{
+        return "string array"
+}</span>
+
+type ListArgs struct {
+        intArgs
+}
+
+func (l ListArgs) GetList(client *resty.Client) ([]*twitter.List, error) <span class="cov0" title="0">{
+        lists := []*twitter.List{}
+        for _, id := range l.id </span><span class="cov0" title="0">{
+                list, err := twitter.GetLst(client, id)
+                if err != nil </span><span class="cov0" title="0">{
+                        return nil, err
+                }</span>
+                <span class="cov0" title="0">lists = append(lists, list)</span>
+        }
+        <span class="cov0" title="0">return lists, nil</span>
+}
+
+type Task struct {
+        users []*twitter.User
+        lists []twitter.ListBase
+}
+
+func printTask(task *Task) <span class="cov0" title="0">{
+        fmt.Printf("list task: %d\n", len(task.lists))
+        for _, l := range task.lists </span><span class="cov0" title="0">{
+                fmt.Printf("    %s\n", l.Title())
+        }</span>
+        <span class="cov0" title="0">fmt.Printf("user task: %d\n", len(task.users))
+        for _, u := range task.users </span><span class="cov0" title="0">{
+                fmt.Printf("    %s\n", u.Title())
+        }</span>
+}
+
+func MakeTask(client *resty.Client, usrArgs userArgs, listArgs ListArgs, follArgs userArgs) (*Task, error) <span class="cov0" title="0">{
+        task := Task{}
+        task.users = make([]*twitter.User, 0)
+        task.lists = make([]twitter.ListBase, 0)
+
+        users, err := usrArgs.GetUser(client)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">task.users = append(task.users, users...)
+
+        lists, err := listArgs.GetList(client)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">for _, list := range lists </span><span class="cov0" title="0">{
+                task.lists = append(task.lists, list)
+        }</span>
+
+        // fo
+        <span class="cov0" title="0">users, err = follArgs.GetUser(client)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">for _, user := range users </span><span class="cov0" title="0">{
+                task.lists = append(task.lists, user.Following())
+        }</span>
+        <span class="cov0" title="0">return &amp;task, nil</span>
+}
+
+type storePath struct {
+        root   string
+        users  string
+        data   string
+        db     string
+        errorj string
+}
+
+func newStorePath(root string) (*storePath, error) <span class="cov0" title="0">{
+        ph := storePath{}
+        ph.root = root
+        ph.users = filepath.Join(root, "users")
+        ph.data = filepath.Join(root, ".data")
+
+        ph.db = filepath.Join(ph.data, "foo.db")
+        ph.errorj = filepath.Join(ph.data, "errors.json")
+
+        // ensure folder exist
+        err := os.Mkdir(ph.root, 0755)
+        if err != nil &amp;&amp; !os.IsExist(err) </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov0" title="0">err = os.Mkdir(ph.users, 0755)
+        if err != nil &amp;&amp; !os.IsExist(err) </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov0" title="0">err = os.Mkdir(ph.data, 0755)
+        if err != nil &amp;&amp; !os.IsExist(err) </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">return &amp;ph, nil</span>
+}
+
+func main() <span class="cov0" title="0">{
+        //flag.
+        var usrArgs userArgs
+        var listArgs ListArgs
+        var follArgs userArgs
+        var confArg bool
+        flag.BoolVar(&amp;confArg, "conf", false, "reconfigure")
+        flag.Var(&amp;usrArgs, "user", "download tweets from the user specified by user_id/screen_name since the last download")
+        flag.Var(&amp;listArgs, "list", "batch download each member from list specified by list_id")
+        flag.Var(&amp;follArgs, "foll", "batch download each member followed by the user specified by user_id/screen_name")
+        flag.Parse()
+
+        var homepath string
+        if runtime.GOOS == "windows" </span><span class="cov0" title="0">{
+                homepath = os.Getenv("appdata")
+        }</span> else<span class="cov0" title="0"> {
+                homepath = os.Getenv("HOME")
+        }</span>
+
+        <span class="cov0" title="0">if homepath == "" </span><span class="cov0" title="0">{
+                panic("failed to get home path from env")</span>
+        }
+        <span class="cov0" title="0">appRootPath := filepath.Join(homepath, ".tmd2")
+        confPath := filepath.Join(appRootPath, "conf.yaml")
+        err := os.Mkdir(appRootPath, 0755)
+        if err != nil &amp;&amp; !os.IsExist(err) </span><span class="cov0" title="0">{
+                log.Fatalln("failed to make app dir:", err)
+        }</span>
+
+        <span class="cov0" title="0">conf, err := readConf(confPath)
+        if os.IsNotExist(err) || confArg </span><span class="cov0" title="0">{
+                conf, err = config(confPath)
+                if err != nil </span><span class="cov0" title="0">{
+                        log.Fatalln("config failure with", err)
+                }</span>
+        }
+        <span class="cov0" title="0">if err != nil </span><span class="cov0" title="0">{
+                log.Fatalln("failed to load config:", err)
+        }</span>
+        <span class="cov0" title="0">if confArg </span><span class="cov0" title="0">{
+                color.Info.Println("config done")
+                return
+        }</span>
+
+        <span class="cov0" title="0">if conf.MaxDownloadRoutine &gt; 0 </span><span class="cov0" title="0">{
+                downloading.MaxDownloadRoutine = conf.MaxDownloadRoutine
+        }</span>
+
+        // ensure store path exist
+        <span class="cov0" title="0">pathHelper, err := newStorePath(conf.RootPath)
+        if err != nil </span><span class="cov0" title="0">{
+                log.Fatalln("failed to make store dir:", err)
+        }</span>
+
+        // sign in
+        <span class="cov0" title="0">client, screenName, err := twitter.Login(conf.Cookie.AuthCoken, conf.Cookie.Ct0)
+        if err != nil </span><span class="cov0" title="0">{
+                log.Fatalln("failed to login:", err)
+        }</span>
+        <span class="cov0" title="0">twitter.EnableRateLimit(client)
+        color.Info.Tips("signed in as %s", color.FgLightBlue.Render(screenName))
+
+        // connect db
+        db, err := connectDatabase(pathHelper.db)
+        if err != nil </span><span class="cov0" title="0">{
+                log.Fatalln("failed to connect to database:", err)
+        }</span>
+        <span class="cov0" title="0">defer db.Close()
+        color.Info.Tips("database is connected")
+
+        task, err := MakeTask(client, usrArgs, listArgs, follArgs)
+        if err != nil </span><span class="cov0" title="0">{
+                log.Fatalln("failed to parse args:", err)
+        }</span>
+        <span class="cov0" title="0">printTask(task)
+
+        // handle signal
+        sigChan := make(chan os.Signal, 1)
+        signal.Notify(sigChan, syscall.SIGHUP, syscall.SIGINT, syscall.SIGTERM, syscall.SIGQUIT)
+        defer signal.Stop(sigChan)
+
+        caught := func() bool </span><span class="cov0" title="0">{
+                select </span>{
+                case &lt;-sigChan:<span class="cov0" title="0">
+                        return true</span>
+                default:<span class="cov0" title="0">
+                        return false</span>
+                }
+        }
+
+        // retry for legacy tweet
+        <span class="cov0" title="0">dumper := downloading.NewDumper()
+        err = dumper.Load(pathHelper.errorj)
+        if err != nil </span><span class="cov0" title="0">{
+                log.Fatalln("failed to load dumped tweets:", err)
+        }</span>
+
+        <span class="cov0" title="0">if err = retryLegacy(dumper, db, client); err != nil </span><span class="cov0" title="0">{
+                log.Fatalln(err)
+        }</span>
+
+        <span class="cov0" title="0">var todump = make([]*downloading.TweetInEntity, 0)
+        defer func() </span><span class="cov0" title="0">{
+                dumper.Dump(pathHelper.errorj)
+                color.Info.Tips("%d tweets have been dumped and will be downloaded the next time the program runs", dumper.Count())
+        }</span>()
+
+        <span class="cov0" title="0">defer func() </span><span class="cov0" title="0">{
+                for _, te := range todump </span><span class="cov0" title="0">{
+                        dumper.Push(te.Entity.Id(), te.Tweet)
+                }</span>
+                <span class="cov0" title="0">retryLegacy(dumper, db, client)</span>
+        }()
+
+        // do job
+        <span class="cov0" title="0">if len(task.users) != 0 &amp;&amp; !caught() </span><span class="cov0" title="0">{
+                todump = downloading.BatchUserDownload(client, db, task.users, pathHelper.users, nil)
+        }</span>
+        <span class="cov0" title="0">for _, list := range task.lists </span><span class="cov0" title="0">{
+                if caught() </span><span class="cov0" title="0">{
+                        break</span>
+                }
+                <span class="cov0" title="0">color.Debug.Println(list.Title())
+                fails, err := downloading.DownloadList(client, db, list, pathHelper.root, pathHelper.users)
+                todump = append(todump, fails...)
+                if err != nil </span><span class="cov0" title="0">{
+                        fmt.Printf("failed to download list [%s]: %v\n", list.Title(), err)
+                }</span>
+        }
+}
+
+func connectDatabase(path string) (*sqlx.DB, error) <span class="cov0" title="0">{
+        ex, err := utils.PathExists(path)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov0" title="0">dsn := fmt.Sprintf("file:%s?cache=shared", path)
+        db, err := sqlx.Connect("sqlite3", dsn)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">database.CreateTables(db)
+        db.SetMaxOpenConns(1)
+        if !ex </span><span class="cov0" title="0">{
+                color.Primary.Printf("created new db '%s'\n", path)
+        }</span>
+        <span class="cov0" title="0">return db, nil</span>
+}
+
+func readConf(path string) (*Config, error) <span class="cov0" title="0">{
+        file, err := os.OpenFile(path, os.O_RDONLY, 0)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">defer file.Close()
+
+        data, err := io.ReadAll(file)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov0" title="0">var result Config
+        err = yaml.Unmarshal(data, &amp;result)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">return &amp;result, nil</span>
+}
+
+func writeConf(path string, conf *Config) error <span class="cov0" title="0">{
+        file, err := os.OpenFile(path, os.O_TRUNC|os.O_WRONLY|os.O_CREATE, 0666)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">defer file.Close()
+
+        data, err := yaml.Marshal(conf)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+        <span class="cov0" title="0">_, err = io.Copy(file, bytes.NewReader(data))
+        return err</span>
+}
+
+func config(saveto string) (*Config, error) <span class="cov0" title="0">{
+        conf := Config{}
+        scan := bufio.NewScanner(os.Stdin)
+
+        print("enter storage dir: ")
+        scan.Scan()
+        storePath := scan.Text()
+        // 确保路径可用
+        err := os.MkdirAll(storePath, 0755)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov0" title="0">storePath, err = filepath.Abs(storePath)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov0" title="0">conf.RootPath = storePath
+
+        print("enter auth_token: ")
+        scan.Scan()
+        conf.Cookie.AuthCoken = scan.Text()
+
+        print("enter ct0: ")
+        scan.Scan()
+        conf.Cookie.Ct0 = scan.Text()
+
+        print("enter max download routine: ")
+        scan.Scan()
+        conf.MaxDownloadRoutine, err = strconv.Atoi(scan.Text())
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov0" title="0">return &amp;conf, writeConf(saveto, &amp;conf)</span>
+}
+
+func retryLegacy(dumper *downloading.TweetDumper, db *sqlx.DB, client *resty.Client) error <span class="cov0" title="0">{
+        if dumper.Count() == 0 </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+
+        <span class="cov0" title="0">legacy, err := dumper.GetTotal(db)
+        if err != nil </span><span class="cov0" title="0">{
+                return err
+        }</span>
+
+        <span class="cov0" title="0">toretry := make([]downloading.PackgedTweet, 0, len(legacy))
+        for _, leg := range legacy </span><span class="cov0" title="0">{
+                toretry = append(toretry, leg)
+        }</span>
+
+        <span class="cov0" title="0">newFails := downloading.BatchDownloadTweet(client, toretry...)
+        dumper.Clear()
+        for _, pt := range newFails </span><span class="cov0" title="0">{
+                te := pt.(*downloading.TweetInEntity)
+                dumper.Push(te.Entity.Id(), te.Tweet)
+        }</span>
+
+        <span class="cov0" title="0">return nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file11" style="display: none">package twitter
+
+import (
+        "fmt"
+        "net/url"
+)
+
+const HOST = "https://twitter.com"
+
+type api interface {
+        Path() string
+        QueryParam() url.Values
+}
+
+type timelineApi interface {
+        SetCursor(cursor string)
+        api
+}
+
+func makeUrl(api api) string <span class="cov8" title="1">{
+        u, _ := url.Parse(HOST) // 这里绝对不会出错
+        u = u.JoinPath(api.Path())
+        u.RawQuery = api.QueryParam().Encode()
+        return u.String()
+}</span>
+
+type userByRestId struct {
+        restId uint64
+}
+
+func (*userByRestId) Path() string <span class="cov8" title="1">{
+        return "/i/api/graphql/CO4_gU4G_MRREoqfiTh6Hg/UserByRestId"
+}</span>
+
+func (a *userByRestId) QueryParam() url.Values <span class="cov8" title="1">{
+        v := url.Values{}
+        variables := `{"userId":"%d","withSafetyModeUserFields":true}`
+        v.Set("variables", fmt.Sprintf(variables, a.restId))
+        features := `{"hidden_profile_likes_enabled":true,"hidden_profile_subscriptions_enabled":true,"rweb_tipjar_consumption_enabled":true,"responsive_web_graphql_exclude_directive_enabled":true,"verified_phone_label_enabled":false,"highlights_tweets_tab_ui_enabled":true,"responsive_web_twitter_article_notes_tab_enabled":true,"subscriptions_feature_can_gift_premium":false,"creator_subscriptions_tweet_preview_api_enabled":true,"responsive_web_graphql_skip_user_profile_image_extensions_enabled":false,"responsive_web_graphql_timeline_navigation_enabled":true}`
+        v.Set("features", features)
+        return v
+}</span>
+
+type userByScreenName struct {
+        screenName string
+}
+
+func (*userByScreenName) Path() string <span class="cov8" title="1">{
+        return "/i/api/graphql/xmU6X_CKVnQ5lSrCbAmJsg/UserByScreenName"
+}</span>
+
+func (a *userByScreenName) QueryParam() url.Values <span class="cov8" title="1">{
+        v := url.Values{}
+
+        variables := `{"screen_name":"%s","withSafetyModeUserFields":true}`
+        features := `{"hidden_profile_subscriptions_enabled":true,"rweb_tipjar_consumption_enabled":true,"responsive_web_graphql_exclude_directive_enabled":true,"verified_phone_label_enabled":false,"subscriptions_verification_info_is_identity_verified_enabled":true,"subscriptions_verification_info_verified_since_enabled":true,"highlights_tweets_tab_ui_enabled":true,"responsive_web_twitter_article_notes_tab_enabled":true,"subscriptions_feature_can_gift_premium":false,"creator_subscriptions_tweet_preview_api_enabled":true,"responsive_web_graphql_skip_user_profile_image_extensions_enabled":false,"responsive_web_graphql_timeline_navigation_enabled":true}`
+        fieldToggles := `{"withAuxiliaryUserLabels":false}`
+
+        v.Set("variables", fmt.Sprintf(variables, a.screenName))
+        v.Set("features", features)
+        v.Set("fieldToggles", fieldToggles)
+        return v
+}</span>
+
+type userMedia struct {
+        userId uint64
+        count  int
+        cursor string
+}
+
+func (*userMedia) Path() string <span class="cov8" title="1">{
+        return "/i/api/graphql/MOLbHrtk8Ovu7DUNOLcXiA/UserMedia"
+}</span>
+
+func (a *userMedia) QueryParam() url.Values <span class="cov8" title="1">{
+        v := url.Values{}
+
+        variables := `{"userId":"%d","count":%d,"cursor":"%s","includePromotedContent":false,"withClientEventToken":false,"withBirdwatchNotes":false,"withVoice":true,"withV2Timeline":true}`
+        features := `{"rweb_tipjar_consumption_enabled":true,"responsive_web_graphql_exclude_directive_enabled":true,"verified_phone_label_enabled":false,"creator_subscriptions_tweet_preview_api_enabled":true,"responsive_web_graphql_timeline_navigation_enabled":true,"responsive_web_graphql_skip_user_profile_image_extensions_enabled":false,"communities_web_enable_tweet_community_results_fetch":true,"c9s_tweet_anatomy_moderator_badge_enabled":true,"articles_preview_enabled":true,"tweetypie_unmention_optimization_enabled":true,"responsive_web_edit_tweet_api_enabled":true,"graphql_is_translatable_rweb_tweet_is_translatable_enabled":true,"view_counts_everywhere_api_enabled":true,"longform_notetweets_consumption_enabled":true,"responsive_web_twitter_article_tweet_consumption_enabled":true,"tweet_awards_web_tipping_enabled":false,"creator_subscriptions_quote_tweet_preview_enabled":false,"freedom_of_speech_not_reach_fetch_enabled":true,"standardized_nudges_misinfo":true,"tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled":true,"rweb_video_timestamps_enabled":true,"longform_notetweets_rich_text_read_enabled":true,"longform_notetweets_inline_media_enabled":true,"responsive_web_enhance_cards_enabled":false}`
+        fieldToggles := `{"withArticlePlainText":false}`
+
+        v.Set("variables", fmt.Sprintf(variables, a.userId, a.count, a.cursor))
+        v.Set("features", features)
+        v.Set("fieldToggles", fieldToggles)
+        return v
+}</span>
+
+func (a *userMedia) SetCursor(cursor string) <span class="cov8" title="1">{
+        a.cursor = cursor
+}</span>
+
+type listByRestId struct {
+        id uint64
+}
+
+func (*listByRestId) Path() string <span class="cov8" title="1">{
+        return "/i/api/graphql/ZMQOSpxDo0cP5Cdt8MgEVA/ListByRestId"
+}</span>
+
+func (a *listByRestId) QueryParam() url.Values <span class="cov8" title="1">{
+        v := url.Values{}
+
+        variables := `{"listId":"%d"}`
+        features := `{"rweb_tipjar_consumption_enabled":true,"responsive_web_graphql_exclude_directive_enabled":true,"verified_phone_label_enabled":false,"responsive_web_graphql_skip_user_profile_image_extensions_enabled":false,"responsive_web_graphql_timeline_navigation_enabled":true}`
+
+        v.Set("variables", fmt.Sprintf(variables, a.id))
+        v.Set("features", features)
+        return v
+}</span>
+
+type listMembers struct {
+        id     uint64
+        count  int
+        cursor string
+}
+
+func (*listMembers) Path() string <span class="cov8" title="1">{
+        return "/i/api/graphql/3dQPyRyAj6Lslp4e0ClXzg/ListMembers"
+}</span>
+
+func (a *listMembers) QueryParam() url.Values <span class="cov8" title="1">{
+        v := url.Values{}
+        variables := `{"listId":"%d","count":%d,"withSafetyModeUserFields":true, "cursor":"%s"}`
+        features := `{"rweb_tipjar_consumption_enabled":true,"responsive_web_graphql_exclude_directive_enabled":true,"verified_phone_label_enabled":false,"creator_subscriptions_tweet_preview_api_enabled":true,"responsive_web_graphql_timeline_navigation_enabled":true,"responsive_web_graphql_skip_user_profile_image_extensions_enabled":false,"communities_web_enable_tweet_community_results_fetch":true,"c9s_tweet_anatomy_moderator_badge_enabled":true,"articles_preview_enabled":true,"tweetypie_unmention_optimization_enabled":true,"responsive_web_edit_tweet_api_enabled":true,"graphql_is_translatable_rweb_tweet_is_translatable_enabled":true,"view_counts_everywhere_api_enabled":true,"longform_notetweets_consumption_enabled":true,"responsive_web_twitter_article_tweet_consumption_enabled":true,"tweet_awards_web_tipping_enabled":false,"creator_subscriptions_quote_tweet_preview_enabled":false,"freedom_of_speech_not_reach_fetch_enabled":true,"standardized_nudges_misinfo":true,"tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled":true,"rweb_video_timestamps_enabled":true,"longform_notetweets_rich_text_read_enabled":true,"longform_notetweets_inline_media_enabled":true,"responsive_web_enhance_cards_enabled":false}`
+
+        v.Set("variables", fmt.Sprintf(variables, a.id, a.count, a.cursor))
+        v.Set("features", features)
+        return v
+}</span>
+
+func (a *listMembers) SetCursor(cursor string) <span class="cov8" title="1">{
+        a.cursor = cursor
+}</span>
+
+type following struct {
+        uid    uint64
+        count  int
+        cursor string
+}
+
+func (*following) Path() string <span class="cov8" title="1">{
+        return "/i/api/graphql/7FEKOPNAvxWASt6v9gfCXw/Following"
+}</span>
+
+func (a *following) QueryParam() url.Values <span class="cov8" title="1">{
+        v := url.Values{}
+        variables := `{"userId":"%d","count":%d,"includePromotedContent":false, "cursor":"%s"}`
+        features := `{"rweb_tipjar_consumption_enabled":true,"responsive_web_graphql_exclude_directive_enabled":true,"verified_phone_label_enabled":false,"creator_subscriptions_tweet_preview_api_enabled":true,"responsive_web_graphql_timeline_navigation_enabled":true,"responsive_web_graphql_skip_user_profile_image_extensions_enabled":false,"communities_web_enable_tweet_community_results_fetch":true,"c9s_tweet_anatomy_moderator_badge_enabled":true,"articles_preview_enabled":true,"tweetypie_unmention_optimization_enabled":true,"responsive_web_edit_tweet_api_enabled":true,"graphql_is_translatable_rweb_tweet_is_translatable_enabled":true,"view_counts_everywhere_api_enabled":true,"longform_notetweets_consumption_enabled":true,"responsive_web_twitter_article_tweet_consumption_enabled":true,"tweet_awards_web_tipping_enabled":false,"creator_subscriptions_quote_tweet_preview_enabled":false,"freedom_of_speech_not_reach_fetch_enabled":true,"standardized_nudges_misinfo":true,"tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled":true,"rweb_video_timestamps_enabled":true,"longform_notetweets_rich_text_read_enabled":true,"longform_notetweets_inline_media_enabled":true,"responsive_web_enhance_cards_enabled":false}`
+
+        v.Set("variables", fmt.Sprintf(variables, a.uid, a.count, a.cursor))
+        v.Set("features", features)
+        return v
+}</span>
+
+func (a *following) SetCursor(cursor string) <span class="cov8" title="1">{
+        a.cursor = cursor
+}</span>
+
+type likes struct {
+        userId uint64
+        count  int
+        cursor string
+}
+
+func (l *likes) Path() string <span class="cov0" title="0">{
+        return "/i/api/graphql/aeJWz--kknVBOl7wQ7gh7Q/Likes"
+}</span>
+
+func (l *likes) QueryParam() url.Values <span class="cov0" title="0">{
+        v := url.Values{}
+        variables := `{"userId":"%d","count":%d,"includePromotedContent":false,"withClientEventToken":false,"withBirdwatchNotes":false,"withVoice":true,"withV2Timeline":true, "cursor":"%s"}`
+        features := `{"rweb_tipjar_consumption_enabled":true,"responsive_web_graphql_exclude_directive_enabled":true,"verified_phone_label_enabled":false,"creator_subscriptions_tweet_preview_api_enabled":true,"responsive_web_graphql_timeline_navigation_enabled":true,"responsive_web_graphql_skip_user_profile_image_extensions_enabled":false,"communities_web_enable_tweet_community_results_fetch":true,"c9s_tweet_anatomy_moderator_badge_enabled":true,"articles_preview_enabled":true,"responsive_web_edit_tweet_api_enabled":true,"graphql_is_translatable_rweb_tweet_is_translatable_enabled":true,"view_counts_everywhere_api_enabled":true,"longform_notetweets_consumption_enabled":true,"responsive_web_twitter_article_tweet_consumption_enabled":true,"tweet_awards_web_tipping_enabled":false,"creator_subscriptions_quote_tweet_preview_enabled":false,"freedom_of_speech_not_reach_fetch_enabled":true,"standardized_nudges_misinfo":true,"tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled":true,"rweb_video_timestamps_enabled":true,"longform_notetweets_rich_text_read_enabled":true,"longform_notetweets_inline_media_enabled":true,"responsive_web_enhance_cards_enabled":false}`
+        fieldToggles := `{"withArticlePlainText":false}`
+
+        v.Set("variables", fmt.Sprintf(variables, l.userId, l.count, l.cursor))
+        v.Set("features", features)
+        v.Set("fieldToggles", fieldToggles)
+        return v
+}</span>
+
+func (l *likes) SetCursor(cursor string) <span class="cov0" title="0">{
+        l.cursor = cursor
+}</span>
+</pre>
+		
+		<pre class="file" id="file12" style="display: none">package twitter
+
+import (
+        "fmt"
+        "log"
+        "net/http"
+        "net/url"
+        "path/filepath"
+        "strconv"
+        "strings"
+        "sync"
+        "time"
+
+        "github.com/go-resty/resty/v2"
+        "github.com/gookit/color"
+        "github.com/tidwall/gjson"
+        "github.com/unkmonster/tmd2/internal/utils"
+)
+
+const bearer = "AAAAAAAAAAAAAAAAAAAAANRILgAAAAAAnNwIzUejRCOuH5E6I8xnZz4puTs%3D1Zv7ttfk8LF81IUq16cHjhLTvJu4FA33AGWWjCpTnA"
+
+func Login(authToken string, ct0 string) (*resty.Client, string, error) <span class="cov8" title="1">{
+        client := resty.New()
+        client.SetAuthToken(bearer)
+        client.SetCookie(&amp;http.Cookie{
+                Name:  "auth_token",
+                Value: authToken,
+        })
+        client.SetCookie(&amp;http.Cookie{
+                Name:  "ct0",
+                Value: ct0,
+        })
+        client.SetHeader("X-Csrf-Token", ct0)
+
+        client.SetRetryCount(5)
+        client.AddRetryCondition(func(r *resty.Response, err error) bool </span><span class="cov8" title="1">{
+                return !strings.HasSuffix(r.Request.RawRequest.Host, "twimg.com") &amp;&amp; err != nil
+        }</span>)
+        <span class="cov8" title="1">client.SetTransport(&amp;http.Transport{
+                MaxIdleConns:          0,
+                MaxIdleConnsPerHost:   500,             // 每个主机最大并发连接数
+                IdleConnTimeout:       5 * time.Second, // 连接空闲 n 秒后断开它
+                TLSHandshakeTimeout:   5 * time.Second,
+                ResponseHeaderTimeout: 5 * time.Second,
+                Proxy:                 http.ProxyFromEnvironment,
+        })
+
+        //client.SetTimeout(20 * time.Second)
+        // 验证登录是否有效
+        resp, err := client.R().Get("https://api.x.com/1.1/account/settings.json")
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, "", err
+        }</span>
+        <span class="cov8" title="1">if err = utils.CheckRespStatus(resp); err != nil </span><span class="cov0" title="0">{
+                return nil, "", err
+        }</span>
+
+        <span class="cov8" title="1">return client, gjson.Get(resp.String(), "screen_name").String(), nil</span>
+}
+
+type xRateLimit struct {
+        ResetTime time.Time
+        Remaining int
+        Limit     int
+        Ready     bool
+        Url       string
+}
+
+var Slept time.Duration
+
+func (rl *xRateLimit) preRequest() <span class="cov8" title="1">{
+        // TODO: Why API is expired after sleep
+        if time.Now().After(rl.ResetTime) </span><span class="cov0" title="0">{
+                log.Printf("expired %s\n", rl.Url)
+                rl.Ready = false
+                return
+        }</span>
+
+        <span class="cov8" title="1">if rl.Remaining &gt; rl.Limit/100 </span><span class="cov8" title="1">{
+                rl.Remaining--
+                //log.Printf("requested %s: remaining  %d\n", rl.Url, rl.Remaining)
+        }</span> else<span class="cov0" title="0"> {
+                start := time.Now()
+                color.Warn.Printf("[RateLimit] %s Sleep until %s\n", rl.Url, rl.ResetTime)
+                time.Sleep(time.Until(rl.ResetTime) + time.Second*5)
+                rl.Ready = false
+                Slept += time.Since(start)
+        }</span>
+}
+
+func makeRateLimit(resp *resty.Response) *xRateLimit <span class="cov8" title="1">{
+        header := resp.Header()
+        limit := header.Get("X-Rate-Limit-Limit")
+        if limit == "" </span><span class="cov0" title="0">{
+                return nil // 没有速率限制信息
+        }</span>
+        <span class="cov8" title="1">remaining := header.Get("X-Rate-Limit-Remaining")
+        if remaining == "" </span><span class="cov0" title="0">{
+                return nil // 没有速率限制信息
+        }</span>
+        <span class="cov8" title="1">resetTime := header.Get("X-Rate-Limit-Reset")
+        if resetTime == "" </span><span class="cov0" title="0">{
+                return nil // 没有速率限制信息
+        }</span>
+
+        <span class="cov8" title="1">resetTimeNum, err := strconv.ParseInt(resetTime, 10, 64)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+        <span class="cov8" title="1">remainingNum, err := strconv.Atoi(remaining)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+        <span class="cov8" title="1">limitNum, err := strconv.Atoi(limit)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+
+        <span class="cov8" title="1">u, _ := url.Parse(resp.Request.URL)
+        url := filepath.Join(u.Host, u.Path)
+
+        return &amp;xRateLimit{
+                ResetTime: time.Unix(resetTimeNum, 0),
+                Remaining: remainingNum,
+                Limit:     limitNum,
+                Ready:     true,
+                Url:       url,
+        }</span>
+}
+
+type rateLimiter struct {
+        limiters sync.Map
+        conds    sync.Map
+}
+
+func (rateLimiter *rateLimiter) check(url *url.URL) <span class="cov8" title="1">{
+        if !rateLimiter.shouldWork(url) </span><span class="cov0" title="0">{
+                return
+        }</span>
+
+        <span class="cov8" title="1">path := url.Path
+        cod, _ := rateLimiter.conds.LoadOrStore(path, sync.NewCond(&amp;sync.Mutex{}))
+        cond := cod.(*sync.Cond)
+        cond.L.Lock()
+        defer cond.L.Unlock()
+
+        // 首次遇见某个路径时初始化它
+        // 但在响应头中如果获取不到速率限制信息将此键赋 nil
+        lim, loaded := rateLimiter.limiters.LoadOrStore(path, &amp;xRateLimit{})
+        limiter := lim.(*xRateLimit)
+        if !loaded </span><span class="cov8" title="1">{
+                //fmt.Printf("initial req: %s\n", path)
+                return
+        }</span>
+
+        // 路径过期后的首个请求可以正常发起，其余请求再次等待其就绪
+        // 保证当前路径的速率限制会被另一个请求更新使其就绪，否则这里会无尽等待
+        <span class="cov8" title="1">for limiter != nil &amp;&amp; !limiter.Ready </span><span class="cov0" title="0">{
+                //fmt.Printf("wait for ready: %s\n", path)
+                cond.Wait()
+                lim, loaded := rateLimiter.limiters.LoadOrStore(path, &amp;xRateLimit{})
+                if !loaded </span><span class="cov0" title="0">{
+                        // 上个请求失败了，从它身上继承更新速率限制的重任
+                        fmt.Printf("inherited initial req: %s\n", path)
+                        return
+                }</span>
+                <span class="cov0" title="0">limiter = lim.(*xRateLimit)</span>
+        }
+
+        // limiter 为 nil 意味着不对此路径做速率限制
+        <span class="cov8" title="1">if limiter != nil </span><span class="cov8" title="1">{
+                limiter.preRequest()
+        }</span>
+        //fmt.Printf("start req: %s\n", path)
+}
+
+// 对过期，未初始化的路径更新速率限制信息
+func (rateLimiter *rateLimiter) update(resp *resty.Response) <span class="cov8" title="1">{
+        if !rateLimiter.shouldWork(resp.RawResponse.Request.URL) </span><span class="cov0" title="0">{
+                return
+        }</span>
+
+        <span class="cov8" title="1">path := resp.RawResponse.Request.URL.Path
+
+        co, _ := rateLimiter.conds.Load(path)
+        cond := co.(*sync.Cond)
+        cond.L.Lock()
+        defer cond.L.Unlock()
+
+        lim, _ := rateLimiter.limiters.Load(path) // 一定能加载到一个值
+        limiter := lim.(*xRateLimit)
+        if limiter == nil || limiter.Ready </span><span class="cov8" title="1">{
+                return
+        }</span>
+
+        // 重置速率限制
+        <span class="cov8" title="1">newLimiter := makeRateLimit(resp)
+        rateLimiter.limiters.Store(path, newLimiter)
+        cond.Broadcast()</span>
+        //fmt.Printf("updated: %s\n", path)
+}
+
+func (rateLimiter *rateLimiter) reset(url *url.URL) <span class="cov0" title="0">{
+        if !rateLimiter.shouldWork(url) </span><span class="cov0" title="0">{
+                return
+        }</span>
+
+        <span class="cov0" title="0">path := url.Path
+        co, ok := rateLimiter.conds.Load(path)
+        if !ok </span><span class="cov0" title="0">{
+                return
+        }</span>
+        <span class="cov0" title="0">cond := co.(*sync.Cond)
+        cond.L.Lock()
+        defer cond.L.Unlock()
+
+        lim, ok := rateLimiter.limiters.Load(path)
+        if !ok </span><span class="cov0" title="0">{
+                // OnError 但是已被 OnRetry 重置
+                return
+        }</span>
+        <span class="cov0" title="0">limiter := lim.(*xRateLimit)
+        if limiter == nil || limiter.Ready </span><span class="cov0" title="0">{
+                return
+        }</span>
+
+        // 将此路径设为首次请求前的状态
+        <span class="cov0" title="0">rateLimiter.limiters.Delete(path)
+        cond.Signal()</span>
+        //fmt.Printf("reseted: %s\n", path)
+}
+
+func (*rateLimiter) shouldWork(url *url.URL) bool <span class="cov8" title="1">{
+        return !strings.HasSuffix(url.Host, "twimg.com")
+}</span>
+
+// 在 client.RetryCount 不为0的情况下
+// 每次请求 retryHook 和 respHook 仅有一个被调用
+
+func EnableRateLimit(client *resty.Client) <span class="cov8" title="1">{
+        rateLimiter := rateLimiter{}
+
+        client.OnBeforeRequest(func(c *resty.Client, req *resty.Request) error </span><span class="cov8" title="1">{
+                u, err := url.Parse(req.URL)
+                if err != nil </span><span class="cov0" title="0">{
+                        return err
+                }</span>
+                <span class="cov8" title="1">rateLimiter.check(u)
+                return nil</span>
+        })
+
+        <span class="cov8" title="1">client.OnAfterResponse(func(c *resty.Client, resp *resty.Response) error </span><span class="cov8" title="1">{
+                rateLimiter.update(resp)
+                return nil
+        }</span>)
+
+        <span class="cov8" title="1">client.AddRetryHook(func(resp *resty.Response, _ error) </span><span class="cov0" title="0">{
+                if resp == nil </span><span class="cov0" title="0">{
+                        // 请求未发起 (Http.Client.Do 未被调用)
+                        return
+                }</span>
+                <span class="cov0" title="0">rateLimiter.reset(resp.Request.RawRequest.URL)</span>
+        })
+
+        <span class="cov8" title="1">client.OnError(func(req *resty.Request, _ error) </span><span class="cov0" title="0">{
+                rateLimiter.reset(req.RawRequest.URL)
+        }</span>)
+}
+</pre>
+		
+		<pre class="file" id="file13" style="display: none">package twitter
+
+import (
+        "fmt"
+        "log"
+
+        "github.com/go-resty/resty/v2"
+        "github.com/tidwall/gjson"
+        "github.com/unkmonster/tmd2/internal/utils"
+)
+
+type ListBase interface {
+        GetMembers(*resty.Client) ([]*User, error)
+        GetId() int64
+        Title() string
+}
+
+type List struct {
+        Id          uint64
+        MemberCount int
+        Name        string
+        Creator     *User
+}
+
+func GetLst(client *resty.Client, id uint64) (*List, error) <span class="cov8" title="1">{
+        api := listByRestId{}
+        api.id = id
+        url := makeUrl(&amp;api)
+
+        resp, err := client.R().Get(url)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">err = utils.CheckRespStatus(resp)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">list := gjson.Get(resp.String(), "data.list")
+        return parseList(&amp;list)</span>
+}
+
+func parseList(list *gjson.Result) (*List, error) <span class="cov8" title="1">{
+        user_results := list.Get("user_results")
+        creator, err := parseUserResults(&amp;user_results)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov8" title="1">id_str := list.Get("id_str")
+        member_count := list.Get("member_count")
+        name := list.Get("name")
+
+        result := List{}
+        result.Creator = creator
+        result.Id = id_str.Uint()
+        result.MemberCount = int(member_count.Int())
+        result.Name = name.String()
+        return &amp;result, nil</span>
+}
+
+func itemContentsToUsers(itemContents []gjson.Result) []*User <span class="cov8" title="1">{
+        users := make([]*User, 0, len(itemContents))
+        for _, ic := range itemContents </span><span class="cov8" title="1">{
+                user_results := getResults(ic, timelineUser)
+                if user_results.String() == "{}" </span><span class="cov8" title="1">{
+                        continue</span>
+                }
+                <span class="cov8" title="1">u, err := parseUserResults(&amp;user_results)
+                if err != nil </span><span class="cov0" title="0">{
+                        log.Printf("%v\n%v", err, user_results)
+                        continue</span>
+                }
+                <span class="cov8" title="1">users = append(users, u)</span>
+        }
+        <span class="cov8" title="1">return users</span>
+}
+
+func getMembers(client *resty.Client, api timelineApi, instsPath string) ([]*User, error) <span class="cov8" title="1">{
+        api.SetCursor("")
+        itemContents, err := getTimelineItemContentsTillEnd(api, client, instsPath)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov8" title="1">return itemContentsToUsers(itemContents), nil</span>
+}
+
+func (list *List) GetMembers(client *resty.Client) ([]*User, error) <span class="cov8" title="1">{
+        api := listMembers{}
+        api.count = 200
+        api.id = list.Id
+        return getMembers(client, &amp;api, "data.list.members_timeline.timeline.instructions")
+}</span>
+
+func (list *List) GetId() int64 <span class="cov0" title="0">{
+        return int64(list.Id)
+}</span>
+
+func (list *List) Title() string <span class="cov0" title="0">{
+        return fmt.Sprintf("%s(%d)", list.Name, list.Id)
+}</span>
+
+type UserFollowing struct {
+        creator *User
+}
+
+func (fo UserFollowing) GetMembers(client *resty.Client) ([]*User, error) <span class="cov8" title="1">{
+        api := following{}
+        api.count = 200
+        api.uid = fo.creator.Id
+        return getMembers(client, &amp;api, "data.user.result.timeline.timeline.instructions")
+}</span>
+
+func (fo UserFollowing) GetId() int64 <span class="cov0" title="0">{
+        return -int64(fo.creator.Id)
+}</span>
+
+func (fo UserFollowing) Title() string <span class="cov0" title="0">{
+        name := fmt.Sprintf("%s's Following", fo.creator.ScreenName)
+        return name
+}</span>
+</pre>
+		
+		<pre class="file" id="file14" style="display: none">package twitter
+
+import (
+        "fmt"
+
+        "github.com/go-resty/resty/v2"
+        "github.com/tidwall/gjson"
+        "github.com/unkmonster/tmd2/internal/utils"
+)
+
+const (
+        timelineTweet = iota
+        timelineUser
+)
+
+func getInstructions(resp []byte, path string) gjson.Result <span class="cov8" title="1">{
+        return gjson.GetBytes(resp, path)
+}</span>
+
+func getEntries(instructions gjson.Result) gjson.Result <span class="cov8" title="1">{
+        for _, inst := range instructions.Array() </span><span class="cov8" title="1">{
+                if inst.Get("type").String() == "TimelineAddEntries" </span><span class="cov8" title="1">{
+                        return inst.Get("entries")
+                }</span>
+        }
+        <span class="cov0" title="0">return gjson.Result{}</span>
+}
+
+func getModuleItems(instructions gjson.Result) gjson.Result <span class="cov8" title="1">{
+        for _, inst := range instructions.Array() </span><span class="cov8" title="1">{
+                if inst.Get("type").String() == "TimelineAddToModule" </span><span class="cov8" title="1">{
+                        return inst.Get("moduleItems")
+                }</span>
+        }
+        <span class="cov8" title="1">return gjson.Result{}</span>
+}
+
+func getNextCursor(entries gjson.Result) string <span class="cov8" title="1">{
+        array := entries.Array()
+        // if len(array) == 2 {
+        //         return "" // no next page
+        // }
+
+        for i := len(array) - 1; i &gt;= 0; i-- </span><span class="cov8" title="1">{
+                if array[i].Get("content.entryType").String() == "TimelineTimelineCursor" &amp;&amp;
+                        array[i].Get("content.cursorType").String() == "Bottom" </span><span class="cov8" title="1">{
+                        return array[i].Get("content.value").String()
+                }</span>
+        }
+
+        <span class="cov0" title="0">panic(fmt.Sprintf("invalid entries: %s", entries.String()))</span>
+}
+
+func getItemContentFromModuleItem(moduleItem gjson.Result) gjson.Result <span class="cov8" title="1">{
+        return moduleItem.Get("item.itemContent")
+}</span>
+
+func getItemContentsFromEntry(entry gjson.Result) []gjson.Result <span class="cov8" title="1">{
+        content := entry.Get("content")
+        ty := content.Get("entryType").String()
+        if ty == "TimelineTimelineModule" </span><span class="cov8" title="1">{
+                return content.Get("items.#.item.itemContent").Array()
+        }</span> else<span class="cov8" title="1"> if ty == "TimelineTimelineItem" </span><span class="cov8" title="1">{
+                return []gjson.Result{content.Get("itemContent")}
+        }</span>
+
+        <span class="cov0" title="0">panic(fmt.Sprintf("invalid entry: %s", entry.String()))</span>
+}
+
+func getResults(itemContent gjson.Result, itemType int) gjson.Result <span class="cov8" title="1">{
+        if itemType == timelineTweet </span><span class="cov8" title="1">{
+                return itemContent.Get("tweet_results")
+        }</span> else<span class="cov8" title="1"> if itemType == timelineUser </span><span class="cov8" title="1">{
+                return itemContent.Get("user_results")
+        }</span>
+
+        <span class="cov0" title="0">panic(fmt.Sprintf("invalid itemContent: %s", itemContent.String()))</span>
+}
+
+func getTimelineResp(api timelineApi, client *resty.Client) ([]byte, error) <span class="cov8" title="1">{
+        url := makeUrl(api)
+        resp, err := client.R().Get(url)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov8" title="1">if err = utils.CheckRespStatus(resp); err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov8" title="1">return resp.Body(), nil</span>
+}
+
+// 获取时间线 API 并返回所有 itemContent 和 底部 cursor
+func getTimelineItemContents(api timelineApi, client *resty.Client, instPath string) ([]gjson.Result, string, error) <span class="cov8" title="1">{
+        resp, err := getTimelineResp(api, client)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, "", err
+        }</span>
+
+        <span class="cov8" title="1">instructions := getInstructions(resp, instPath)
+        entries := getEntries(instructions)
+        moduleItems := getModuleItems(instructions)
+
+        itemContents := make([]gjson.Result, 0)
+
+        if entries.IsArray() </span><span class="cov8" title="1">{
+                for _, entry := range entries.Array() </span><span class="cov8" title="1">{
+                        if entry.Get("content.entryType").String() != "TimelineTimelineCursor" </span><span class="cov8" title="1">{
+                                itemContents = append(itemContents, getItemContentsFromEntry(entry)...)
+                        }</span>
+                }
+        }
+
+        <span class="cov8" title="1">if moduleItems.IsArray() </span><span class="cov8" title="1">{
+                for _, moduleItem := range moduleItems.Array() </span><span class="cov8" title="1">{
+                        itemContents = append(itemContents, getItemContentFromModuleItem(moduleItem))
+                }</span>
+        }
+
+        <span class="cov8" title="1">return itemContents, getNextCursor(entries), nil</span>
+}
+
+func getTimelineItemContentsTillEnd(api timelineApi, client *resty.Client, instPath string) ([]gjson.Result, error) <span class="cov8" title="1">{
+        res := make([]gjson.Result, 0)
+
+        for </span><span class="cov8" title="1">{
+                page, next, err := getTimelineItemContents(api, client, instPath)
+                if err != nil </span><span class="cov0" title="0">{
+                        return nil, err
+                }</span>
+
+                <span class="cov8" title="1">if len(page) == 0 </span><span class="cov8" title="1">{
+                        break</span> // empty page
+                }
+
+                <span class="cov8" title="1">res = append(res, page...)
+                api.SetCursor(next)</span>
+        }
+
+        <span class="cov8" title="1">return res, nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file15" style="display: none">package twitter
+
+import (
+        "fmt"
+        "time"
+
+        "github.com/tidwall/gjson"
+)
+
+type Tweet struct {
+        Id        uint64
+        Text      string
+        CreatedAt time.Time
+        Creator   *User
+        Urls      []string
+}
+
+func parseTweetResults(tweet_results *gjson.Result) *Tweet <span class="cov8" title="1">{
+        var tweet Tweet
+        var err error = nil
+
+        result := tweet_results.Get("result")
+        if !result.Exists() || result.Get("__typename").String() == "TweetTombstone" </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+        <span class="cov8" title="1">if result.Get("__typename").String() == "TweetWithVisibilityResults" </span><span class="cov8" title="1">{
+                result = result.Get("tweet")
+        }</span>
+        <span class="cov8" title="1">legacy := result.Get("legacy")
+        // TODO: 利用 rest_id 重新获取推文信息
+        if !legacy.Exists() </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+        <span class="cov8" title="1">user_results := result.Get("core.user_results")
+
+        tweet.Id = result.Get("rest_id").Uint()
+        tweet.Text = legacy.Get("full_text").String()
+        tweet.Creator, _ = parseUserResults(&amp;user_results)
+        tweet.CreatedAt, err = time.Parse(time.RubyDate, legacy.Get("created_at").String())
+        if err != nil </span><span class="cov0" title="0">{
+                panic(fmt.Errorf("invalid time format %v", err))</span>
+        }
+        <span class="cov8" title="1">media := legacy.Get("extended_entities.media")
+        if media.Exists() </span><span class="cov8" title="1">{
+                tweet.Urls = getUrlsFromMedia(&amp;media)
+        }</span>
+        <span class="cov8" title="1">return &amp;tweet</span>
+}
+
+func getUrlsFromMedia(media *gjson.Result) []string <span class="cov8" title="1">{
+        results := []string{}
+        for _, m := range media.Array() </span><span class="cov8" title="1">{
+                typ := m.Get("type").String()
+                if typ == "video" || typ == "animated_gif" </span><span class="cov8" title="1">{
+                        results = append(results, m.Get("video_info.variants.@reverse.0.url").String())
+                }</span> else<span class="cov8" title="1"> if typ == "photo" </span><span class="cov8" title="1">{
+                        results = append(results, m.Get("media_url_https").String())
+                }</span>
+        }
+        <span class="cov8" title="1">return results</span>
+}
+
+// ended audio space
+
+/*
+id = ?
+media_key = audio_space_by_id()
+live_video_stream = get https://x.com/i/api/1.1/live_video_stream/status/{media_key}?client=web&amp;use_syndication_guest_id=false&amp;cookie_set_host=x.com
+playlist = live_video_stream.source.location
+handle playlist...
+*/
+</pre>
+		
+		<pre class="file" id="file16" style="display: none">package twitter
+
+import (
+        "fmt"
+        "time"
+
+        "github.com/go-resty/resty/v2"
+        "github.com/tidwall/gjson"
+        "github.com/unkmonster/tmd2/internal/utils"
+)
+
+type FollowState int
+
+const (
+        FS_UNFOLLOW FollowState = iota
+        FS_FOLLOWING
+        FS_REQUESTED
+)
+
+type User struct {
+        Id           uint64
+        Name         string
+        ScreenName   string
+        IsProtected  bool
+        FriendsCount int
+        Followstate  FollowState
+        MediaCount   int
+}
+
+func GetUserById(client *resty.Client, id uint64) (*User, error) <span class="cov8" title="1">{
+        api := userByRestId{id}
+        getUrl := makeUrl(&amp;api)
+        r, err := getUser(client, getUrl)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("failed to get user [%d]: %v", id, err)
+        }</span>
+        <span class="cov8" title="1">return r, err</span>
+}
+
+func GetUserByScreenName(client *resty.Client, screenName string) (*User, error) <span class="cov8" title="1">{
+        u := makeUrl(&amp;userByScreenName{screenName: screenName})
+        r, err := getUser(client, u)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("failed to get user [%s]: %v", screenName, err)
+        }</span>
+        <span class="cov8" title="1">return r, err</span>
+}
+
+func getUser(client *resty.Client, url string) (*User, error) <span class="cov8" title="1">{
+        resp, err := client.R().Get(url)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov8" title="1">if err := utils.CheckRespStatus(resp); err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        <span class="cov8" title="1">return parseRespJson(resp.String())</span>
+}
+
+func parseUserResults(user_results *gjson.Result) (*User, error) <span class="cov8" title="1">{
+        result := user_results.Get("result")
+        if result.Get("__typename").String() == "UserUnavailable" </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("user unavaiable")
+        }</span>
+        <span class="cov8" title="1">legacy := result.Get("legacy")
+
+        restId := result.Get("rest_id")
+        friends_count := legacy.Get("friends_count")
+        name := legacy.Get("name")
+        screen_name := legacy.Get("screen_name")
+        protected := legacy.Get("protected").Exists() &amp;&amp; legacy.Get("protected").Bool()
+        media_count := legacy.Get("media_count")
+
+        usr := User{}
+        if foll := legacy.Get("following"); foll.Exists() </span><span class="cov8" title="1">{
+                if foll.Bool() </span><span class="cov8" title="1">{
+                        usr.Followstate = FS_FOLLOWING
+                }</span> else<span class="cov0" title="0"> {
+                        usr.Followstate = FS_UNFOLLOW
+                }</span>
+        } else<span class="cov8" title="1"> if legacy.Get("follow_request_sent").Exists() </span><span class="cov0" title="0">{
+                usr.Followstate = FS_REQUESTED
+        }</span> else<span class="cov8" title="1"> {
+                usr.Followstate = FS_UNFOLLOW
+        }</span>
+        <span class="cov8" title="1">usr.FriendsCount = int(friends_count.Int())
+        usr.Id = restId.Uint()
+        usr.IsProtected = protected
+        usr.Name = name.String()
+        usr.ScreenName = screen_name.String()
+        usr.MediaCount = int(media_count.Int())
+        return &amp;usr, nil</span>
+}
+
+func parseRespJson(resp string) (*User, error) <span class="cov8" title="1">{
+        user := gjson.Get(resp, "data.user")
+        if !user.Exists() </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("user does not exist")
+        }</span>
+        <span class="cov8" title="1">return parseUserResults(&amp;user)</span>
+}
+
+func (u *User) IsVisiable() bool <span class="cov8" title="1">{
+        return u.Followstate == FS_FOLLOWING || !u.IsProtected
+}</span>
+
+func itemContentsToTweets(itemContents []gjson.Result) []*Tweet <span class="cov8" title="1">{
+        res := make([]*Tweet, 0, len(itemContents))
+        for _, itemContent := range itemContents </span><span class="cov8" title="1">{
+                tweetResults := getResults(itemContent, timelineTweet)
+                if tw := parseTweetResults(&amp;tweetResults); tw != nil </span><span class="cov8" title="1">{
+                        res = append(res, tw)
+                }</span>
+        }
+        <span class="cov8" title="1">return res</span>
+}
+
+func (u *User) getMediasOnePage(api *userMedia, client *resty.Client) ([]*Tweet, string, error) <span class="cov8" title="1">{
+        if !u.IsVisiable() </span><span class="cov0" title="0">{
+                return nil, "", nil
+        }</span>
+
+        <span class="cov8" title="1">itemContents, next, err := getTimelineItemContents(api, client, "data.user.result.timeline_v2.timeline.instructions")
+        return itemContentsToTweets(itemContents), next, err</span>
+}
+
+// 在逆序切片中，筛选出在 timerange 范围内的推文
+func filterTweetsByTimeRange(tweets []*Tweet, min *time.Time, max *time.Time) (cutMin bool, cutMax bool, res []*Tweet) <span class="cov8" title="1">{
+        n := len(tweets)
+        begin, end := 0, n
+
+        // 从左到右查找第一个小于 min 的推文
+        if min != nil &amp;&amp; !min.IsZero() </span><span class="cov8" title="1">{
+                for i := 0; i &lt; n; i++ </span><span class="cov8" title="1">{
+                        if !tweets[i].CreatedAt.After(*min) </span><span class="cov8" title="1">{
+                                end = i // 找到第一个不大于 min 的推文位置
+                                cutMin = true
+                                break</span>
+                        }
+                }
+        }
+
+        // 从右到左查找最后一个大于 max 的推文
+        <span class="cov8" title="1">if max != nil &amp;&amp; !max.IsZero() </span><span class="cov8" title="1">{
+                for i := n - 1; i &gt;= 0; i-- </span><span class="cov8" title="1">{
+                        if !tweets[i].CreatedAt.Before(*max) </span><span class="cov8" title="1">{
+                                begin = i + 1 // 找到第一个不小于 max 的推文位置
+                                cutMax = true
+                                break</span>
+                        }
+                }
+        }
+
+        <span class="cov8" title="1">if begin &gt;= end </span><span class="cov8" title="1">{
+                // 如果最终的范围无效，返回空结果
+                return cutMin, cutMax, nil
+        }</span>
+
+        <span class="cov8" title="1">res = tweets[begin:end]
+        return</span>
+}
+
+func (u *User) GetMeidas(client *resty.Client, timeRange *utils.TimeRange) ([]*Tweet, error) <span class="cov8" title="1">{
+        if !u.IsVisiable() </span><span class="cov0" title="0">{
+                return nil, nil
+        }</span>
+
+        <span class="cov8" title="1">api := userMedia{}
+        api.count = 100
+        api.cursor = ""
+        api.userId = u.Id
+
+        results := make([]*Tweet, 0)
+
+        var minTime *time.Time
+        var maxTime *time.Time
+
+        if timeRange != nil </span><span class="cov8" title="1">{
+                minTime = &amp;timeRange.Min
+                maxTime = &amp;timeRange.Max
+        }</span>
+
+        <span class="cov8" title="1">for </span><span class="cov8" title="1">{
+                currentTweets, next, err := u.getMediasOnePage(&amp;api, client)
+                if err != nil </span><span class="cov0" title="0">{
+                        return nil, err
+                }</span>
+
+                <span class="cov8" title="1">if len(currentTweets) == 0 </span><span class="cov8" title="1">{
+                        break</span> // empty page
+                }
+
+                <span class="cov8" title="1">api.SetCursor(next)
+
+                if timeRange == nil </span><span class="cov8" title="1">{
+                        results = append(results, currentTweets...)
+                        continue</span>
+                }
+
+                // 筛选推文，并判断是否获取下页
+                <span class="cov8" title="1">cutMin, cutMax, currentTweets := filterTweetsByTimeRange(currentTweets, minTime, maxTime)
+                results = append(results, currentTweets...)
+
+                if cutMin </span><span class="cov8" title="1">{
+                        break</span>
+                }
+                <span class="cov8" title="1">if cutMax &amp;&amp; len(currentTweets) != 0 </span><span class="cov8" title="1">{
+                        maxTime = nil
+                }</span>
+        }
+        <span class="cov8" title="1">return results, nil</span>
+}
+
+func (u *User) Title() string <span class="cov0" title="0">{
+        return fmt.Sprintf("%s(%s)", u.Name, u.ScreenName)
+}</span>
+
+func (u *User) Following() UserFollowing <span class="cov0" title="0">{
+        return UserFollowing{u}
+}</span>
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
